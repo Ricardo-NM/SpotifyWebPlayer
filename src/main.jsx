@@ -96,51 +96,6 @@ function shuffleItems(items) {
   return shuffled;
 }
 
-function getDominantColor(imageUrl, fallback) {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        const context = canvas.getContext("2d", { willReadFrequently: true });
-        canvas.width = 32;
-        canvas.height = 32;
-        context.drawImage(image, 0, 0, 32, 32);
-        const pixels = context.getImageData(0, 0, 32, 32).data;
-        const buckets = new Map();
-
-        for (let index = 0; index < pixels.length; index += 16) {
-          const red = pixels[index];
-          const green = pixels[index + 1];
-          const blue = pixels[index + 2];
-          const brightness = (red + green + blue) / 3;
-          const saturation =
-            Math.max(red, green, blue) - Math.min(red, green, blue);
-
-          if (brightness < 24 || brightness > 244) continue;
-
-          const quantized = [red, green, blue].map((channel) =>
-            Math.min(255, Math.round(channel / 32) * 32),
-          );
-          const key = quantized.join(",");
-          const score = 1 + saturation / 90 + brightness / 510;
-          buckets.set(key, (buckets.get(key) || 0) + score);
-        }
-
-        const dominant = [...buckets.entries()].sort(
-          (left, right) => right[1] - left[1],
-        )[0];
-        resolve(dominant ? `rgb(${dominant[0]})` : fallback);
-      } catch {
-        resolve(fallback);
-      }
-    };
-    image.onerror = () => resolve(fallback);
-    image.src = imageUrl;
-  });
-}
-
 function IconButton({
   label,
   active = false,
@@ -187,14 +142,8 @@ function App() {
   const currentOrderPosition = playOrder.indexOf(trackIndex);
 
   useEffect(() => {
-    let isCurrent = true;
-    getDominantColor(track.image, track.accent).then((color) => {
-      if (isCurrent) setDominantColor(color);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [track.image, track.accent]);
+    setDominantColor(track.accent);
+  }, [track.accent]);
 
   const backgroundStyle = useMemo(
     () => ({
@@ -209,9 +158,11 @@ function App() {
   const changeTrack = (nextIndex, direction = 1) => {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
     if (normalizedIndex === trackIndex) return;
+    const nextTrack = tracks[normalizedIndex];
 
     setTransitionDirection(direction);
     setTransitionTrackIndex(normalizedIndex);
+    setDominantColor(nextTrack.accent);
     setIsChanging(true);
     setProgress(0);
     window.setTimeout(() => {
@@ -334,10 +285,7 @@ function App() {
               backgroundImage: `url(${item.image})`,
               backgroundColor: item.color,
             }}
-          >
-            <span className="album-art-shade" />
-            {offset === 0 && <span className="album-chip">AURORA / 04</span>}
-          </span>
+          ></span>
           <span
             className="album-caption"
             style={{ "--card-image": `url(${item.image})` }}
@@ -412,9 +360,9 @@ function App() {
               onClick={() => setIsPlaying(!isPlaying)}
             >
               {isPlaying ? (
-                <Pause size={23} fill="currentColor" />
+                <Pause size={20} fill="currentColor" />
               ) : (
-                <Play size={23} fill="currentColor" />
+                <Play size={20} fill="currentColor" />
               )}
             </button>
             <IconButton label="Siguiente canción" onClick={nextTrack}>
