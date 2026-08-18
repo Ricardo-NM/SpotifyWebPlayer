@@ -17,62 +17,73 @@ import {
   X,
 } from "lucide-react";
 import "./style.css";
+import charlesAnsSmileCover from "../assets/albumCovers/Charles Ans - Smile.jpg";
+import illeniumAwakeCover from "../assets/albumCovers/ILLENIUM - Awake.jpg";
+import juniorHContingenteCover from "../assets/albumCovers/Junior H - CONTINGENTE.jpg";
+import ramsterdamCover from "../assets/albumCovers/RAM - RAMsterdam.jpg";
+import rufusBloomCover from "../assets/albumCovers/RÜFÜS DU SOL - Bloom.jpg";
+import starboyCover from "../assets/albumCovers/The Weeknd - Starboy.jpg";
 
 const tracks = [
   {
-    title: "How Long",
-    artist: "Charlie Puth",
-    album: "Voicenotes",
-    duration: "3:20",
-    image:
-      "https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?auto=format&fit=crop&w=900&q=85",
-    color: "#d62828",
-    tint: "rgba(208, 34, 51, .52)",
-    accent: "#ff7a6d",
+    title: "Starboy",
+    artist: "The Weeknd, Daft Punk",
+    duration: "3:50",
+    durationSeconds: 230,
+    image: starboyCover,
+    color: "#1f0d12",
+    tint: "rgba(188, 32, 52, .48)",
+    accent: "#ff4657",
   },
   {
-    title: "Lush Life",
-    artist: "Zara Larsson",
-    album: "So Good",
-    duration: "3:20",
-    image:
-      "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=900&q=85",
-    color: "#9c386b",
-    tint: "rgba(192, 65, 133, .5)",
-    accent: "#f79ad7",
+    title: "COLOGNE",
+    artist: "Junior H, Ovi",
+    duration: "3:45",
+    durationSeconds: 225,
+    image: juniorHContingenteCover,
+    color: "#172717",
+    tint: "rgba(63, 112, 66, .5)",
+    accent: "#8abf6f",
   },
   {
-    title: "See You Again",
-    artist: "Wiz Khalifa",
-    album: "Furious 7",
-    duration: "3:49",
-    image:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=900&q=85",
-    color: "#887326",
-    tint: "rgba(235, 181, 40, .45)",
-    accent: "#f9d975",
+    title: "Esta Noche",
+    artist: "Charles Ans",
+    duration: "3:12",
+    durationSeconds: 192,
+    image: charlesAnsSmileCover,
+    color: "#7c6132",
+    tint: "rgba(189, 141, 65, .48)",
+    accent: "#e8c36f",
   },
   {
-    title: "Sunset Lover",
-    artist: "Petit Biscuit",
-    album: "Presence",
-    duration: "3:58",
-    image:
-      "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=900&q=85",
-    color: "#336b75",
-    tint: "rgba(39, 173, 187, .42)",
-    accent: "#8de5e8",
+    title: "Innerbloom",
+    artist: "RÜFÜS DU SOL",
+    duration: "9:38",
+    durationSeconds: 578,
+    image: rufusBloomCover,
+    color: "#836b44",
+    tint: "rgba(214, 167, 92, .45)",
+    accent: "#e3ad66",
   },
   {
-    title: "Midnight City",
-    artist: "M83",
-    album: "Hurry Up, We’re Dreaming",
-    duration: "4:04",
-    image:
-      "https://images.unsplash.com/photo-1470214304380-aadaedcfff1b?auto=format&fit=crop&w=900&q=85",
-    color: "#49316f",
-    tint: "rgba(117, 67, 217, .48)",
-    accent: "#c19cff",
+    title: "RAMsterdam - Jorn van Deynhoven Remix",
+    artist: "RAM, Jorn van Deynhoven",
+    duration: "7:35",
+    durationSeconds: 455,
+    image: ramsterdamCover,
+    color: "#5d0a43",
+    tint: "rgba(226, 20, 151, .48)",
+    accent: "#ff2fb3",
+  },
+  {
+    title: "Needed You",
+    artist: "ILLENIUM, Dia Frampton",
+    duration: "5:05",
+    durationSeconds: 305,
+    image: illeniumAwakeCover,
+    color: "#5b2d1f",
+    tint: "rgba(226, 112, 54, .48)",
+    accent: "#ff8a4c",
   },
 ];
 
@@ -130,39 +141,36 @@ function App() {
     tracks.map((_, index) => index),
   );
   const [isChanging, setIsChanging] = useState(false);
-  const [dominantColor, setDominantColor] = useState(tracks[0].accent);
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
 
   const track = tracks[trackIndex];
   const transitionTrack =
     transitionTrackIndex === null ? null : tracks[transitionTrackIndex];
+  const visualTrack = transitionTrack ?? track;
   const currentTime = formatTime(progress);
-  const progressPercent = Math.min((progress / 240) * 100, 100);
+  const progressPercent = Math.min(
+    (progress / track.durationSeconds) * 100,
+    100,
+  );
   const currentOrderPosition = playOrder.indexOf(trackIndex);
-
-  useEffect(() => {
-    setDominantColor(track.accent);
-  }, [track.accent]);
 
   const backgroundStyle = useMemo(
     () => ({
-      "--cover-image": `url(${track.image})`,
-      "--track-color": dominantColor,
-      "--track-tint": `color-mix(in srgb, ${dominantColor} 48%, transparent)`,
-      "--track-accent": dominantColor,
+      "--cover-image": `url(${visualTrack.image})`,
+      "--track-color": visualTrack.color,
+      "--track-tint": visualTrack.tint,
+      "--track-accent": visualTrack.accent,
     }),
-    [track, dominantColor],
+    [visualTrack],
   );
 
   const changeTrack = (nextIndex, direction = 1) => {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
     if (normalizedIndex === trackIndex) return;
-    const nextTrack = tracks[normalizedIndex];
 
     setTransitionDirection(direction);
     setTransitionTrackIndex(normalizedIndex);
-    setDominantColor(nextTrack.accent);
     setIsChanging(true);
     setProgress(0);
     window.setTimeout(() => {
@@ -205,7 +213,7 @@ function App() {
     if (!isPlaying) return undefined;
     const interval = window.setInterval(() => {
       setProgress((current) => {
-        if (current >= 240) {
+        if (current >= track.durationSeconds) {
           nextTrack();
           return 0;
         }
@@ -422,11 +430,11 @@ function App() {
                 aria-label="Progreso de la canción"
                 type="range"
                 min="0"
-                max="240"
+                max={track.durationSeconds}
                 value={progress}
                 onChange={(event) => setProgress(Number(event.target.value))}
               />
-              <span className="badge-time">4:00</span>
+              <span className="badge-time">{track.duration}</span>
             </div>
           </div>
 
