@@ -165,6 +165,8 @@ function App() {
   const [isShuffling, setIsShuffling] = useState(false);
   const [likedTrackIndexes, setLikedTrackIndexes] = useState(() => new Set());
   const [favoriteBurstTrackIndex, setFavoriteBurstTrackIndex] = useState(null);
+  const [favoriteToastId, setFavoriteToastId] = useState(0);
+  const [isFavoriteToastClosing, setIsFavoriteToastClosing] = useState(false);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [isMiniPlayerVisible, setIsMiniPlayerVisible] = useState(false);
   const [isMiniPlayerReturning, setIsMiniPlayerReturning] = useState(false);
@@ -182,6 +184,9 @@ function App() {
   const controlDockRef = useRef(null);
   const miniControlDockRef = useRef(null);
   const queueDockGhostRef = useRef(null);
+  const favoriteToastTimeoutRef = useRef(null);
+  const favoriteToastExitTimeoutRef = useRef(null);
+  const favoriteToastVisibleRef = useRef(false);
   const pendingShuffleFlipRef = useRef(null);
   const pendingQueueShuffleFlipRef = useRef(null);
   const shuffleFlipAnimationsRef = useRef([]);
@@ -523,10 +528,33 @@ function App() {
       });
   }, [queueDockGhost]);
 
+  const removeFavoriteToast = () => {
+    window.clearTimeout(favoriteToastTimeoutRef.current);
+    window.clearTimeout(favoriteToastExitTimeoutRef.current);
+    favoriteToastTimeoutRef.current = null;
+    favoriteToastExitTimeoutRef.current = null;
+    favoriteToastVisibleRef.current = false;
+    setFavoriteToastId(0);
+    setIsFavoriteToastClosing(false);
+  };
+
+  const closeFavoriteToast = () => {
+    if (!favoriteToastVisibleRef.current) return;
+
+    window.clearTimeout(favoriteToastTimeoutRef.current);
+    window.clearTimeout(favoriteToastExitTimeoutRef.current);
+    favoriteToastTimeoutRef.current = null;
+    setIsFavoriteToastClosing(true);
+    favoriteToastExitTimeoutRef.current = window.setTimeout(() => {
+      removeFavoriteToast();
+    }, 140);
+  };
+
   const changeTrack = (nextIndex, direction = 1) => {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
     if (normalizedIndex === trackIndex) return;
 
+    closeFavoriteToast();
     captureCarouselCardPositions();
     setTransitionDirection(direction);
     setTransitionTrackIndex(normalizedIndex);
@@ -641,6 +669,13 @@ function App() {
     setIsMuted(nextVolume === 0);
   };
 
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(favoriteToastTimeoutRef.current);
+      window.clearTimeout(favoriteToastExitTimeoutRef.current);
+    };
+  }, []);
+
   const toggleFavorite = () => {
     const targetTrackIndex = favoriteTrackIndex;
     const nextLiked = !isTrackLiked;
@@ -658,6 +693,15 @@ function App() {
     setFavoriteBurstTrackIndex(nextLiked ? targetTrackIndex : null);
 
     if (nextLiked) {
+      window.clearTimeout(favoriteToastTimeoutRef.current);
+      window.clearTimeout(favoriteToastExitTimeoutRef.current);
+      favoriteToastVisibleRef.current = true;
+      setIsFavoriteToastClosing(false);
+      setFavoriteToastId((currentToastId) => currentToastId + 1);
+      favoriteToastTimeoutRef.current = window.setTimeout(() => {
+        closeFavoriteToast();
+      }, 1650);
+
       window.setTimeout(() => {
         setFavoriteBurstTrackIndex((currentBurstTrackIndex) =>
           currentBurstTrackIndex === targetTrackIndex
@@ -1005,6 +1049,23 @@ function App() {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <div className="grain" />
+      {favoriteToastId > 0 && (
+        <div
+          className={`favorite-toast ${isFavoriteToastClosing ? "is-closing" : ""}`}
+          key={favoriteToastId}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="favorite-toast-heart" aria-hidden="true">
+            <Heart
+              className="favorite-toast-icon"
+              size={16}
+              fill="currentColor"
+            />
+          </span>
+          <strong>Canción agregada a favoritas</strong>
+        </div>
+      )}
 
       <section
         className={`player-layout ${isQueueOpen ? "is-queue-open" : ""} ${isMiniPlayerReturning ? "is-restoring-player" : ""}`}
