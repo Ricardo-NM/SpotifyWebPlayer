@@ -242,6 +242,8 @@ function App() {
       positions.set(itemIndex, {
         centerX: bounds.left + bounds.width / 2,
         centerY: bounds.top + bounds.height / 2,
+        width: bounds.width,
+        height: bounds.height,
         opacity: styles.opacity,
       });
       element.style.transition = "none";
@@ -299,8 +301,17 @@ function App() {
       const currentCenterY = currentBounds.top + currentBounds.height / 2;
       const deltaX = previousPosition.centerX - currentCenterX;
       const deltaY = previousPosition.centerY - currentCenterY;
+      const scaleX =
+        previousPosition.width / Math.max(currentBounds.width, 1);
+      const scaleY =
+        previousPosition.height / Math.max(currentBounds.height, 1);
 
-      if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) {
+      if (
+        Math.abs(deltaX) < 0.5 &&
+        Math.abs(deltaY) < 0.5 &&
+        Math.abs(scaleX - 1) < 0.01 &&
+        Math.abs(scaleY - 1) < 0.01
+      ) {
         element.style.transition = "";
         return;
       }
@@ -308,7 +319,7 @@ function App() {
       const currentStyles = window.getComputedStyle(element);
       const finalTransform =
         currentStyles.transform === "none" ? "" : currentStyles.transform;
-      const invertedTransform = `translate(${deltaX}px, ${deltaY}px) ${finalTransform}`;
+      const invertedTransform = `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY}) ${finalTransform}`;
 
       const animation = element.animate(
         [
@@ -390,7 +401,7 @@ function App() {
           }
         });
     });
-  }, [playOrder]);
+  }, [playOrder, transitionTrackIndex, trackIndex]);
 
   useEffect(
     () => () => {
@@ -516,9 +527,11 @@ function App() {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
     if (normalizedIndex === trackIndex) return;
 
+    captureCarouselCardPositions();
     setTransitionDirection(direction);
     setTransitionTrackIndex(normalizedIndex);
     setIsChanging(true);
+    setIsPlaying(true);
     setProgress(0);
     window.setTimeout(() => {
       setTrackIndex(normalizedIndex);
