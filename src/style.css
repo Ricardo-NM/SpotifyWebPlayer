@@ -112,17 +112,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--track-accen
 .badge-cover { position: absolute; inset: 0; width: 36px; height: 36px; grid-row: 1; object-fit: cover; border-radius: 8px; background: var(--track-color); }
 .badge-cover.is-changing { opacity: .3; transition: opacity .24s ease; }
 .badge-cover-next { z-index: 1; animation: badge-crossfade .24s ease both; }
-.badge-copy-stack { grid-column: 2; grid-row: 1; min-width: 0; position: relative; display: flex; align-items: center; }
-.badge-copy { width: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.badge-copy.is-changing { opacity: .22; transition: opacity .24s ease; }
-.badge-copy-next { position: absolute; inset: 0; opacity: 0; animation: badge-crossfade .24s ease both; }
+.badge-copy-stack { grid-column: 2; grid-row: 1; min-width: 0; position: relative; overflow: hidden; isolation: isolate; }
+.badge-copy { position: absolute; inset: 0; width: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; contain: paint; }
+.badge-copy.is-changing { animation: badge-copy-out .24s ease both; }
+.badge-copy-next { z-index: 2; background: rgba(9, 7, 10, .96); animation: badge-copy-in .24s ease both; }
 @keyframes badge-crossfade { from { opacity: 0; } to { opacity: 1; } }
-.badge-copy strong, .badge-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes badge-copy-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes badge-copy-in { from { opacity: 0; } to { opacity: 1; } }
+.badge-copy strong, .badge-copy span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge-copy strong { color: rgba(255, 255, 255, .94); font-size: 11px; font-weight: 700; }.badge-copy span { color: rgba(255, 255, 255, .63); font-size: 10px; }
 .badge-tools { display: flex; align-items: center; gap: 1px; color: rgba(255, 255, 255, .66); }.badge-tools .icon-button { min-width: 28px; min-height: 28px; padding: 5px; }
 .favorite-button { position: relative; z-index: 0; overflow: visible; color: #fff !important; }
 .favorite-button.is-active, .favorite-button.is-active:hover { color: #fff !important; }
 .favorite-button svg { position: relative; z-index: 2; }
+.favorite-heart { --favorite-clip: 100%; width: 17px; height: 17px; position: relative; display: block; }
+.favorite-heart svg { position: absolute; inset: 0; z-index: 2; }
+.favorite-heart-outline { opacity: .78; }
+.favorite-heart-fill { clip-path: inset(var(--favorite-clip) 0 0 0); transition: clip-path .3s cubic-bezier(.2, .8, .2, 1); }
 .favorite-button::before { content: ''; position: absolute; left: 50%; top: 50%; pointer-events: none; opacity: 0; }
 .favorite-button::before { width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 -16px 0 rgba(255,255,255,.95), 12px -10px 0 rgba(255,255,255,.86), 16px 2px 0 rgba(255,255,255,.88), 10px 13px 0 rgba(255,255,255,.84), -2px 17px 0 rgba(255,255,255,.92), -14px 10px 0 rgba(255,255,255,.86), -16px -2px 0 rgba(255,255,255,.9), -10px -12px 0 rgba(255,255,255,.86); transform: translate(-50%, -50%) scale(.25); }
 .favorite-button.is-bursting::before { animation: favorite-particles .62s ease-out both; }

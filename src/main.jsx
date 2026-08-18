@@ -132,8 +132,8 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [isShuffling, setIsShuffling] = useState(false);
-  const [liked, setLiked] = useState(false);
-  const [isFavoriteBursting, setIsFavoriteBursting] = useState(false);
+  const [likedTrackIndexes, setLikedTrackIndexes] = useState(() => new Set());
+  const [favoriteBurstTrackIndex, setFavoriteBurstTrackIndex] = useState(null);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [progress, setProgress] = useState(128);
   const [volume, setVolume] = useState(72);
@@ -154,6 +154,9 @@ function App() {
     100,
   );
   const currentOrderPosition = playOrder.indexOf(trackIndex);
+  const favoriteTrackIndex = transitionTrackIndex ?? trackIndex;
+  const isTrackLiked = likedTrackIndexes.has(favoriteTrackIndex);
+  const isFavoriteBursting = favoriteBurstTrackIndex === favoriteTrackIndex;
 
   const backgroundStyle = useMemo(
     () => ({
@@ -230,12 +233,29 @@ function App() {
   };
 
   const toggleFavorite = () => {
-    const nextLiked = !liked;
-    setLiked(nextLiked);
-    setIsFavoriteBursting(nextLiked);
+    const targetTrackIndex = favoriteTrackIndex;
+    const nextLiked = !isTrackLiked;
+    setLikedTrackIndexes((currentLikedTrackIndexes) => {
+      const nextLikedTrackIndexes = new Set(currentLikedTrackIndexes);
+
+      if (nextLiked) {
+        nextLikedTrackIndexes.add(targetTrackIndex);
+      } else {
+        nextLikedTrackIndexes.delete(targetTrackIndex);
+      }
+
+      return nextLikedTrackIndexes;
+    });
+    setFavoriteBurstTrackIndex(nextLiked ? targetTrackIndex : null);
 
     if (nextLiked) {
-      window.setTimeout(() => setIsFavoriteBursting(false), 620);
+      window.setTimeout(() => {
+        setFavoriteBurstTrackIndex((currentBurstTrackIndex) =>
+          currentBurstTrackIndex === targetTrackIndex
+            ? null
+            : currentBurstTrackIndex,
+        );
+      }, 620);
     }
   };
 
@@ -412,11 +432,28 @@ function App() {
             <div className="badge-tools">
               <IconButton
                 className={`favorite-button ${isFavoriteBursting ? "is-bursting" : ""}`}
-                label={liked ? "Quitar de favoritos" : "Añadir a favoritos"}
-                active={liked}
+                label={
+                  isTrackLiked ? "Quitar de favoritos" : "Añadir a favoritos"
+                }
+                active={isTrackLiked}
                 onClick={toggleFavorite}
               >
-                <Heart size={17} fill={liked ? "currentColor" : "none"} />
+                <span
+                  className="favorite-heart"
+                  style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
+                  aria-hidden="true"
+                >
+                  <Heart
+                    className="favorite-heart-outline"
+                    size={17}
+                    fill="none"
+                  />
+                  <Heart
+                    className="favorite-heart-fill"
+                    size={17}
+                    fill="currentColor"
+                  />
+                </span>
               </IconButton>
             </div>
             <div className="badge-progress">
