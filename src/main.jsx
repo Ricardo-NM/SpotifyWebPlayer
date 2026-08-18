@@ -31,6 +31,7 @@ import juniorHContingenteCover from "../assets/albumCovers/Junior H - CONTINGENT
 import ramsterdamCover from "../assets/albumCovers/RAM - RAMsterdam.jpg";
 import rufusBloomCover from "../assets/albumCovers/RÜFÜS DU SOL - Bloom.jpg";
 import starboyCover from "../assets/albumCovers/The Weeknd - Starboy.jpg";
+import githubIconUrl from "../assets/svg/github.svg";
 
 const tracks = [
   {
@@ -155,6 +156,83 @@ function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+function MarqueeText({
+  as: Component = "span",
+  children,
+  className = "",
+  enabled = true,
+}) {
+  const containerRef = useRef(null);
+  const contentRef = useRef(null);
+  const [marqueeMetrics, setMarqueeMetrics] = useState({
+    distance: 0,
+    isOverflowing: false,
+  });
+  const text = String(children ?? "");
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const content = contentRef.current;
+    if (!container || !content) return undefined;
+
+    const measureOverflow = () => {
+      const distance = Math.ceil(content.scrollWidth);
+      const isOverflowing = enabled && distance > container.clientWidth + 1;
+
+      setMarqueeMetrics((currentMetrics) => {
+        if (
+          currentMetrics.distance === distance &&
+          currentMetrics.isOverflowing === isOverflowing
+        ) {
+          return currentMetrics;
+        }
+
+        return { distance, isOverflowing };
+      });
+    };
+
+    measureOverflow();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measureOverflow);
+      return () => window.removeEventListener("resize", measureOverflow);
+    }
+
+    const resizeObserver = new ResizeObserver(measureOverflow);
+    resizeObserver.observe(container);
+    resizeObserver.observe(content);
+
+    return () => resizeObserver.disconnect();
+  }, [enabled, text]);
+
+  const duration = Math.max(6, Math.min(14, marqueeMetrics.distance / 24));
+
+  return (
+    <Component
+      className={`marquee-text ${marqueeMetrics.isOverflowing ? "is-overflowing" : ""} ${className}`}
+      ref={containerRef}
+      title={text}
+    >
+      <span
+        className="marquee-track"
+        style={{
+          "--marquee-distance": `${marqueeMetrics.distance}px`,
+          "--marquee-duration": `${duration}s`,
+        }}
+      >
+        <span className="marquee-content" ref={contentRef}>
+          {children}
+        </span>
+        {marqueeMetrics.isOverflowing && (
+          <span className="marquee-content marquee-copy" aria-hidden="true">
+            {children}
+          </span>
+        )}
+      </span>
+    </Component>
   );
 }
 
@@ -306,8 +384,7 @@ function App() {
       const currentCenterY = currentBounds.top + currentBounds.height / 2;
       const deltaX = previousPosition.centerX - currentCenterX;
       const deltaY = previousPosition.centerY - currentCenterY;
-      const scaleX =
-        previousPosition.width / Math.max(currentBounds.width, 1);
+      const scaleX = previousPosition.width / Math.max(currentBounds.width, 1);
       const scaleY =
         previousPosition.height / Math.max(currentBounds.height, 1);
 
@@ -788,13 +865,13 @@ function App() {
         </div>
         <div className="badge-copy-stack">
           <div className={`badge-copy ${isChanging ? "is-changing" : ""}`}>
-            <strong>{track.title}</strong>
-            <span>{track.artist}</span>
+            <MarqueeText as="strong">{track.title}</MarqueeText>
+            <MarqueeText>{track.artist}</MarqueeText>
           </div>
           {transitionTrack && (
             <div className="badge-copy badge-copy-next">
-              <strong>{transitionTrack.title}</strong>
-              <span>{transitionTrack.artist}</span>
+              <MarqueeText as="strong">{transitionTrack.title}</MarqueeText>
+              <MarqueeText>{transitionTrack.artist}</MarqueeText>
             </div>
           )}
         </div>
@@ -1017,8 +1094,24 @@ function App() {
             className="album-caption"
             style={{ "--card-image": `url(${item.image})` }}
           >
-            <strong>{item.title}</strong>
-            <small>{item.artist}</small>
+            <MarqueeText
+              as="strong"
+              enabled={
+                offset === 0 &&
+                itemIndex === (transitionTrackIndex ?? trackIndex)
+              }
+            >
+              {item.title}
+            </MarqueeText>
+            <MarqueeText
+              as="small"
+              enabled={
+                offset === 0 &&
+                itemIndex === (transitionTrackIndex ?? trackIndex)
+              }
+            >
+              {item.artist}
+            </MarqueeText>
           </span>
         </div>
       );
@@ -1049,6 +1142,14 @@ function App() {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <div className="grain" />
+      <div
+        className="developer-credit"
+        aria-label="Desarrollado por GitHub Ricardo-NM"
+      >
+        <span>Desarrollado por</span>
+        <img src={githubIconUrl} alt="GitHub" />
+        <span>Ricardo-NM</span>
+      </div>
       {favoriteToastId > 0 && (
         <div
           className={`favorite-toast ${isFavoriteToastClosing ? "is-closing" : ""}`}
@@ -1141,8 +1242,12 @@ function App() {
                     loading="lazy"
                   />
                   <span className="queue-track-copy">
-                    <strong>{queueTrack.title}</strong>
-                    <small>{queueTrack.artist}</small>
+                    <MarqueeText as="strong" enabled={false}>
+                      {queueTrack.title}
+                    </MarqueeText>
+                    <MarqueeText as="small" enabled={false}>
+                      {queueTrack.artist}
+                    </MarqueeText>
                   </span>
                 </button>
                 <IconButton
