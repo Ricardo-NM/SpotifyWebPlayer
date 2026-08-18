@@ -257,6 +257,7 @@ function App() {
   const [isChanging, setIsChanging] = useState(false);
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
+  const [isIntroAnimating, setIsIntroAnimating] = useState(true);
   const carouselCardRefs = useRef(new Map());
   const queueRowRefs = useRef(new Map());
   const controlDockRef = useRef(null);
@@ -295,6 +296,19 @@ function App() {
     }),
     [visualTrack],
   );
+
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setIsIntroAnimating(false);
+      return undefined;
+    }
+
+    const introTimeout = window.setTimeout(() => {
+      setIsIntroAnimating(false);
+    }, 900);
+
+    return () => window.clearTimeout(introTimeout);
+  }, []);
 
   const setCarouselCardRef = (itemIndex) => (node) => {
     if (node) {
@@ -1188,7 +1202,10 @@ function App() {
           <div className="stage-glow" />
 
           <div className="album-carousel-stack" aria-hidden="true">
-            {renderAlbumCarousel(transitionTrackIndex ?? trackIndex, "")}
+            {renderAlbumCarousel(
+              transitionTrackIndex ?? trackIndex,
+              isIntroAnimating ? "is-intro-entering" : "",
+            )}
           </div>
         </div>
 
