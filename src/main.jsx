@@ -178,11 +178,14 @@ function App() {
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
   const carouselCardRefs = useRef(new Map());
+  const queueRowRefs = useRef(new Map());
   const controlDockRef = useRef(null);
   const miniControlDockRef = useRef(null);
   const queueDockGhostRef = useRef(null);
   const pendingShuffleFlipRef = useRef(null);
+  const pendingQueueShuffleFlipRef = useRef(null);
   const shuffleFlipAnimationsRef = useRef([]);
+  const queueShuffleFlipAnimationsRef = useRef([]);
   const pendingQueueDockFlipRef = useRef(null);
   const queueDockFlipAnimationRef = useRef(null);
 
@@ -219,6 +222,15 @@ function App() {
     carouselCardRefs.current.delete(itemIndex);
   };
 
+  const setQueueRowRef = (itemIndex) => (node) => {
+    if (node) {
+      queueRowRefs.current.set(itemIndex, node);
+      return;
+    }
+
+    queueRowRefs.current.delete(itemIndex);
+  };
+
   const captureCarouselCardPositions = () => {
     const positions = new Map();
 
@@ -238,6 +250,24 @@ function App() {
     pendingShuffleFlipRef.current = positions;
   };
 
+  const captureQueueRowPositions = () => {
+    const positions = new Map();
+
+    queueRowRefs.current.forEach((element, itemIndex) => {
+      if (!element.isConnected) return;
+
+      const bounds = element.getBoundingClientRect();
+      const styles = window.getComputedStyle(element);
+      positions.set(itemIndex, {
+        top: bounds.top,
+        opacity: styles.opacity,
+      });
+      element.style.transition = "none";
+    });
+
+    pendingQueueShuffleFlipRef.current = positions;
+  };
+
   useLayoutEffect(() => {
     const previousPositions = pendingShuffleFlipRef.current;
     if (!previousPositions) return;
@@ -251,6 +281,12 @@ function App() {
       carouselCardRefs.current.forEach((element, itemIndex) => {
         if (previousPositions.has(itemIndex)) element.style.transition = "";
       });
+      queueRowRefs.current.forEach((element, itemIndex) => {
+        if (pendingQueueShuffleFlipRef.current?.has(itemIndex)) {
+          element.style.transition = "";
+        }
+      });
+      pendingQueueShuffleFlipRef.current = null;
       return;
     }
 
@@ -302,11 +338,66 @@ function App() {
           }
         });
     });
+
+    const previousQueuePositions = pendingQueueShuffleFlipRef.current;
+    pendingQueueShuffleFlipRef.current = null;
+
+    queueShuffleFlipAnimationsRef.current.forEach((animation) =>
+      animation.cancel(),
+    );
+    queueShuffleFlipAnimationsRef.current = [];
+
+    if (!previousQueuePositions) return;
+
+    queueRowRefs.current.forEach((element, itemIndex) => {
+      const previousPosition = previousQueuePositions.get(itemIndex);
+      if (!previousPosition || !element.isConnected) return;
+
+      const currentBounds = element.getBoundingClientRect();
+      const deltaY = previousPosition.top - currentBounds.top;
+
+      if (Math.abs(deltaY) < 0.5) {
+        element.style.transition = "";
+        return;
+      }
+
+      const currentStyles = window.getComputedStyle(element);
+      const animation = element.animate(
+        [
+          {
+            opacity: previousPosition.opacity,
+            transform: `translateY(${deltaY}px)`,
+          },
+          {
+            opacity: currentStyles.opacity,
+            transform: "translateY(0)",
+          },
+        ],
+        shuffleFlipTiming,
+      );
+
+      queueShuffleFlipAnimationsRef.current.push(animation);
+      animation.finished
+        .catch(() => {})
+        .finally(() => {
+          if (queueShuffleFlipAnimationsRef.current.includes(animation)) {
+            element.style.transition = "";
+            animation.cancel();
+            queueShuffleFlipAnimationsRef.current =
+              queueShuffleFlipAnimationsRef.current.filter(
+                (activeAnimation) => activeAnimation !== animation,
+              );
+          }
+        });
+    });
   }, [playOrder]);
 
   useEffect(
     () => () => {
       shuffleFlipAnimationsRef.current.forEach((animation) =>
+        animation.cancel(),
+      );
+      queueShuffleFlipAnimationsRef.current.forEach((animation) =>
         animation.cancel(),
       );
       queueDockFlipAnimationRef.current?.cancel();
@@ -439,6 +530,7 @@ function App() {
   const toggleShuffle = () => {
     const nextShuffleState = !isShuffling;
     captureCarouselCardPositions();
+    captureQueueRowPositions();
     setIsShuffling(nextShuffleState);
 
     if (nextShuffleState) {
@@ -949,10 +1041,7 @@ function App() {
             <h2>A continuación</h2>
             <span>{playOrder.length} canciones en cola</span>
           </div>
-          <IconButton
-            label="Cerrar cola de reproducción"
-            onClick={closeQueue}
-          >
+          <IconButton label="Cerrar cola de reproducción" onClick={closeQueue}>
             <X size={20} />
           </IconButton>
         </div>
@@ -964,6 +1053,7 @@ function App() {
               <div
                 className={`queue-row ${isCurrent ? "is-current" : ""}`}
                 key={queueTrack.title}
+                ref={setQueueRowRef(itemIndex)}
               >
                 <button
                   type="button"
@@ -978,10 +1068,7 @@ function App() {
                   />
                   <span className="queue-track-copy">
                     <strong>{queueTrack.title}</strong>
-                    <small>
-                      {queueTrack.artist} <i>•</i> {queueIndex + 1} /{" "}
-                      {playOrder.length}
-                    </small>
+                    <small>{queueTrack.artist}</small>
                   </span>
                 </button>
                 <IconButton
