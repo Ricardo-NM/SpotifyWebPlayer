@@ -1,4 +1,11 @@
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import {
+  StrictMode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   AudioLines,
@@ -107,6 +114,15 @@ function shuffleItems(items) {
   return shuffled;
 }
 
+const shuffleFlipTiming = {
+  duration: 460,
+  easing: "cubic-bezier(.22, .8, .2, 1)",
+};
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function IconButton({
   label,
   active = false,
@@ -143,6 +159,9 @@ function App() {
   const [isChanging, setIsChanging] = useState(false);
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
+  const carouselCardRefs = useRef(new Map());
+  const pendingShuffleFlipRef = useRef(null);
+  const shuffleFlipAnimationsRef = useRef([]);
 
   const track = tracks[trackIndex];
   const transitionTrack =
@@ -168,6 +187,109 @@ function App() {
     [visualTrack],
   );
 
+  const setCarouselCardRef = (itemIndex) => (node) => {
+    if (node) {
+      carouselCardRefs.current.set(itemIndex, node);
+      return;
+    }
+
+    carouselCardRefs.current.delete(itemIndex);
+  };
+
+  const captureCarouselCardPositions = () => {
+    const positions = new Map();
+
+    carouselCardRefs.current.forEach((element, itemIndex) => {
+      if (!element.isConnected) return;
+
+      const bounds = element.getBoundingClientRect();
+      const styles = window.getComputedStyle(element);
+      positions.set(itemIndex, {
+        centerX: bounds.left + bounds.width / 2,
+        centerY: bounds.top + bounds.height / 2,
+        opacity: styles.opacity,
+      });
+      element.style.transition = "none";
+    });
+
+    pendingShuffleFlipRef.current = positions;
+  };
+
+  useLayoutEffect(() => {
+    const previousPositions = pendingShuffleFlipRef.current;
+    if (!previousPositions) return;
+
+    pendingShuffleFlipRef.current = null;
+
+    shuffleFlipAnimationsRef.current.forEach((animation) => animation.cancel());
+    shuffleFlipAnimationsRef.current = [];
+
+    if (prefersReducedMotion()) {
+      carouselCardRefs.current.forEach((element, itemIndex) => {
+        if (previousPositions.has(itemIndex)) element.style.transition = "";
+      });
+      return;
+    }
+
+    carouselCardRefs.current.forEach((element, itemIndex) => {
+      const previousPosition = previousPositions.get(itemIndex);
+      if (!previousPosition || !element.isConnected) return;
+
+      const currentBounds = element.getBoundingClientRect();
+      const currentCenterX = currentBounds.left + currentBounds.width / 2;
+      const currentCenterY = currentBounds.top + currentBounds.height / 2;
+      const deltaX = previousPosition.centerX - currentCenterX;
+      const deltaY = previousPosition.centerY - currentCenterY;
+
+      if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) {
+        element.style.transition = "";
+        return;
+      }
+
+      const currentStyles = window.getComputedStyle(element);
+      const finalTransform =
+        currentStyles.transform === "none" ? "" : currentStyles.transform;
+      const invertedTransform = `translate(${deltaX}px, ${deltaY}px) ${finalTransform}`;
+
+      const animation = element.animate(
+        [
+          {
+            opacity: previousPosition.opacity,
+            transform: invertedTransform,
+          },
+          {
+            opacity: currentStyles.opacity,
+            transform: finalTransform || "none",
+          },
+        ],
+        shuffleFlipTiming,
+      );
+
+      shuffleFlipAnimationsRef.current.push(animation);
+      animation.finished
+        .catch(() => {})
+        .finally(() => {
+          if (shuffleFlipAnimationsRef.current.includes(animation)) {
+            element.style.transition = "";
+            animation.cancel();
+            shuffleFlipAnimationsRef.current =
+              shuffleFlipAnimationsRef.current.filter(
+                (activeAnimation) => activeAnimation !== animation,
+              );
+          }
+        });
+    });
+  }, [playOrder]);
+
+  useEffect(
+    () => () => {
+      shuffleFlipAnimationsRef.current.forEach((animation) =>
+        animation.cancel(),
+      );
+    },
+    [],
+  );
+
   const changeTrack = (nextIndex, direction = 1) => {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
     if (normalizedIndex === trackIndex) return;
@@ -185,6 +307,7 @@ function App() {
 
   const toggleShuffle = () => {
     const nextShuffleState = !isShuffling;
+    captureCarouselCardPositions();
     setIsShuffling(nextShuffleState);
 
     if (nextShuffleState) {
@@ -306,6 +429,7 @@ function App() {
         <div
           className={`album-card card-${offset === 0 ? "center" : offset < 0 ? "left" : "right"} card-${Math.abs(offset)} ${isEdgeEntering ? `edge-card-enter edge-card-enter-${transitionDirection === 1 ? "forward" : "backward"}` : ""} ${extraClass}`}
           key={cardKey}
+          ref={extraClass ? undefined : setCarouselCardRef(itemIndex)}
         >
           <span
             className="album-art"
