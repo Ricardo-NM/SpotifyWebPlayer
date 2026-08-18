@@ -126,6 +126,8 @@ const queueDockFlipTiming = {
   easing: "cubic-bezier(.22, .8, .2, 1)",
 };
 
+const pageExitFadeDuration = 180;
+
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -236,6 +238,22 @@ function MarqueeText({
   );
 }
 
+function AnimatedCreditText({ text, startIndex = 0 }) {
+  return (
+    <span className="signature-text" aria-hidden="true">
+      {[...text].map((character, index) => (
+        <span
+          className="signature-char"
+          key={`${character}-${index}`}
+          style={{ "--char-index": startIndex + index }}
+        >
+          {character}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function App() {
   const [trackIndex, setTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -258,6 +276,7 @@ function App() {
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
   const [isIntroAnimating, setIsIntroAnimating] = useState(true);
+  const [isPageLeaving, setIsPageLeaving] = useState(false);
   const carouselCardRefs = useRef(new Map());
   const queueRowRefs = useRef(new Map());
   const controlDockRef = useRef(null);
@@ -286,6 +305,10 @@ function App() {
   const favoriteTrackIndex = transitionTrackIndex ?? trackIndex;
   const isTrackLiked = likedTrackIndexes.has(favoriteTrackIndex);
   const isFavoriteBursting = favoriteBurstTrackIndex === favoriteTrackIndex;
+  const creditPrefix = "Desarrollado por";
+  const creditName = "Ricardo-NM";
+  const creditIconIndex = creditPrefix.length;
+  const creditNameStartIndex = creditIconIndex + 1;
 
   const backgroundStyle = useMemo(
     () => ({
@@ -305,9 +328,58 @@ function App() {
 
     const introTimeout = window.setTimeout(() => {
       setIsIntroAnimating(false);
-    }, 900);
+    }, 2100);
 
     return () => window.clearTimeout(introTimeout);
+  }, []);
+
+  useEffect(() => {
+    if (prefersReducedMotion()) return undefined;
+
+    let reloadTimeout = null;
+    let isReloading = false;
+
+    const startPageExit = () => {
+      document.body.classList.add("is-page-leaving");
+      setIsPageLeaving(true);
+    };
+
+    const resetPageExit = () => {
+      document.body.classList.remove("is-page-leaving");
+      setIsPageLeaving(false);
+      isReloading = false;
+    };
+
+    const handleKeyDown = (event) => {
+      const key = event.key.toLowerCase();
+      const isReloadShortcut =
+        event.key === "F5" ||
+        ((event.ctrlKey || event.metaKey) && key === "r");
+
+      if (!isReloadShortcut || event.altKey || isReloading) return;
+
+      event.preventDefault();
+      isReloading = true;
+      startPageExit();
+
+      reloadTimeout = window.setTimeout(() => {
+        window.location.reload();
+      }, pageExitFadeDuration);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("beforeunload", startPageExit);
+    window.addEventListener("pagehide", startPageExit);
+    window.addEventListener("pageshow", resetPageExit);
+
+    return () => {
+      if (reloadTimeout !== null) window.clearTimeout(reloadTimeout);
+      document.body.classList.remove("is-page-leaving");
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("beforeunload", startPageExit);
+      window.removeEventListener("pagehide", startPageExit);
+      window.removeEventListener("pageshow", resetPageExit);
+    };
   }, []);
 
   const setCarouselCardRef = (itemIndex) => (node) => {
@@ -833,6 +905,7 @@ function App() {
         aria-label="Controles de reproducción"
       >
         <IconButton
+          className="transport-skip transport-previous"
           label="Canción anterior"
           onClick={interactive ? previousTrack : undefined}
         >
@@ -851,6 +924,7 @@ function App() {
           )}
         </button>
         <IconButton
+          className="transport-skip transport-next"
           label="Siguiente canción"
           onClick={interactive ? nextTrack : undefined}
         >
@@ -901,12 +975,18 @@ function App() {
               style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
               aria-hidden="true"
             >
-              <Heart className="favorite-heart-outline" size={17} fill="none" />
-              <Heart
-                className="favorite-heart-fill"
-                size={17}
-                fill="currentColor"
-              />
+              <span className="favorite-heart-icon">
+                <Heart
+                  className="favorite-heart-outline"
+                  size={17}
+                  fill="none"
+                />
+                <Heart
+                  className="favorite-heart-fill"
+                  size={17}
+                  fill="currentColor"
+                />
+              </span>
             </span>
           </IconButton>
         </div>
@@ -940,6 +1020,7 @@ function App() {
         aria-label="Controles adicionales"
       >
         <IconButton
+          className="utility-action shuffle-action"
           label={isShuffling ? "Desactivar aleatorio" : "Activar aleatorio"}
           active={isShuffling}
           onClick={interactive ? toggleShuffle : undefined}
@@ -947,6 +1028,7 @@ function App() {
           <Shuffle size={19} />
         </IconButton>
         <IconButton
+          className="utility-action queue-action"
           label={
             isQueueOpen
               ? "Cerrar cola de reproducción"
@@ -959,6 +1041,7 @@ function App() {
         </IconButton>
         <div className="volume-control">
           <IconButton
+            className="utility-action volume-action"
             label={isMuted ? "Activar sonido" : "Silenciar"}
             active={isMuted}
             onClick={
@@ -996,6 +1079,7 @@ function App() {
         aria-label="Controles de reproducción"
       >
         <IconButton
+          className="transport-skip transport-previous"
           label="Canción anterior"
           onClick={interactive ? previousTrack : undefined}
         >
@@ -1014,6 +1098,7 @@ function App() {
           )}
         </button>
         <IconButton
+          className="transport-skip transport-next"
           label="Siguiente canción"
           onClick={interactive ? nextTrack : undefined}
         >
@@ -1026,6 +1111,7 @@ function App() {
         aria-label="Controles adicionales"
       >
         <IconButton
+          className="utility-action shuffle-action"
           label={isShuffling ? "Desactivar aleatorio" : "Activar aleatorio"}
           active={isShuffling}
           onClick={interactive ? toggleShuffle : undefined}
@@ -1033,6 +1119,7 @@ function App() {
           <Shuffle size={17} />
         </IconButton>
         <IconButton
+          className="utility-action queue-action"
           label="Cerrar cola de reproducción"
           active={isQueueOpen}
           onClick={interactive ? toggleQueue : undefined}
@@ -1041,6 +1128,7 @@ function App() {
         </IconButton>
         <div className="volume-control">
           <IconButton
+            className="utility-action volume-action"
             label={isMuted ? "Activar sonido" : "Silenciar"}
             active={isMuted}
             onClick={
@@ -1152,17 +1240,29 @@ function App() {
   };
 
   return (
-    <main className="player-shell" style={backgroundStyle}>
+    <main
+      className={`player-shell ${isPageLeaving ? "is-page-leaving" : ""}`}
+      style={backgroundStyle}
+    >
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <div className="grain" />
       <div
-        className="developer-credit"
+        className={`developer-credit ${isIntroAnimating ? "is-signature-intro" : ""}`}
         aria-label="Desarrollado por GitHub Ricardo-NM"
       >
-        <span>Desarrollado por</span>
-        <img src={githubIconUrl} alt="GitHub" />
-        <span>Ricardo-NM</span>
+        <AnimatedCreditText text={creditPrefix} />
+        <span
+          className="signature-icon"
+          style={{ "--char-index": creditIconIndex }}
+          aria-hidden="true"
+        >
+          <img src={githubIconUrl} alt="" />
+        </span>
+        <AnimatedCreditText
+          text={creditName}
+          startIndex={creditNameStartIndex}
+        />
       </div>
       {favoriteToastId > 0 && (
         <div
@@ -1209,7 +1309,10 @@ function App() {
           </div>
         </div>
 
-        <footer className="control-dock" ref={controlDockRef}>
+        <footer
+          className={`control-dock ${isIntroAnimating ? "is-player-intro" : ""}`}
+          ref={controlDockRef}
+        >
           {renderPlayerDockContent()}
         </footer>
       </section>
