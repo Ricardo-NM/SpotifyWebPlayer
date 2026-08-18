@@ -1,5 +1,6 @@
 import {
   StrictMode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -119,8 +120,22 @@ const shuffleFlipTiming = {
   easing: "cubic-bezier(.22, .8, .2, 1)",
 };
 
+const queueDockFlipTiming = {
+  duration: 420,
+  easing: "cubic-bezier(.22, .8, .2, 1)",
+};
+
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getPlainBounds(bounds) {
+  return {
+    left: bounds.left,
+    top: bounds.top,
+    width: bounds.width,
+    height: bounds.height,
+  };
 }
 
 function IconButton({
@@ -151,6 +166,9 @@ function App() {
   const [likedTrackIndexes, setLikedTrackIndexes] = useState(() => new Set());
   const [favoriteBurstTrackIndex, setFavoriteBurstTrackIndex] = useState(null);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [isMiniPlayerVisible, setIsMiniPlayerVisible] = useState(false);
+  const [isMiniPlayerReturning, setIsMiniPlayerReturning] = useState(false);
+  const [queueDockGhost, setQueueDockGhost] = useState(null);
   const [progress, setProgress] = useState(128);
   const [volume, setVolume] = useState(72);
   const [playOrder, setPlayOrder] = useState(() =>
@@ -160,8 +178,13 @@ function App() {
   const [transitionTrackIndex, setTransitionTrackIndex] = useState(null);
   const [transitionDirection, setTransitionDirection] = useState(1);
   const carouselCardRefs = useRef(new Map());
+  const controlDockRef = useRef(null);
+  const miniControlDockRef = useRef(null);
+  const queueDockGhostRef = useRef(null);
   const pendingShuffleFlipRef = useRef(null);
   const shuffleFlipAnimationsRef = useRef([]);
+  const pendingQueueDockFlipRef = useRef(null);
+  const queueDockFlipAnimationRef = useRef(null);
 
   const track = tracks[trackIndex];
   const transitionTrack =
@@ -286,9 +309,117 @@ function App() {
       shuffleFlipAnimationsRef.current.forEach((animation) =>
         animation.cancel(),
       );
+      queueDockFlipAnimationRef.current?.cancel();
     },
     [],
   );
+
+  useLayoutEffect(() => {
+    const pendingQueueDockFlip = pendingQueueDockFlipRef.current;
+    const miniDock = miniControlDockRef.current;
+    if (!pendingQueueDockFlip || pendingQueueDockFlip.direction !== "open") {
+      return;
+    }
+    if (!miniDock) return;
+
+    pendingQueueDockFlipRef.current = null;
+    queueDockFlipAnimationRef.current?.cancel();
+
+    if (prefersReducedMotion()) return;
+
+    const miniBounds = miniDock.getBoundingClientRect();
+    const targetBounds = miniBounds;
+    const sourceBounds = pendingQueueDockFlip.bounds;
+
+    if (!targetBounds) {
+      setIsMiniPlayerVisible(false);
+      setIsMiniPlayerReturning(false);
+      return;
+    }
+
+    const deltaX =
+      sourceBounds.left +
+      sourceBounds.width / 2 -
+      (targetBounds.left + targetBounds.width / 2);
+    const deltaY =
+      sourceBounds.top +
+      sourceBounds.height / 2 -
+      (targetBounds.top + targetBounds.height / 2);
+    const scaleX = sourceBounds.width / Math.max(targetBounds.width, 1);
+    const scaleY = sourceBounds.height / Math.max(targetBounds.height, 1);
+
+    const openKeyframes = [
+      {
+        opacity: 0,
+        transform: `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`,
+      },
+      {
+        opacity: 1,
+        transform: "translate(0, 0) scale(1)",
+      },
+    ];
+
+    const animation = miniDock.animate(openKeyframes, queueDockFlipTiming);
+
+    queueDockFlipAnimationRef.current = animation;
+    animation.finished
+      .catch(() => {})
+      .finally(() => {
+        if (queueDockFlipAnimationRef.current !== animation) return;
+
+        queueDockFlipAnimationRef.current = null;
+      });
+  }, [isMiniPlayerVisible]);
+
+  useLayoutEffect(() => {
+    const ghost = queueDockGhostRef.current;
+    if (!queueDockGhost || !ghost) return;
+
+    queueDockFlipAnimationRef.current?.cancel();
+
+    if (prefersReducedMotion()) {
+      setQueueDockGhost(null);
+      setIsMiniPlayerReturning(false);
+      return;
+    }
+
+    const { sourceBounds, targetBounds } = queueDockGhost;
+    const deltaX =
+      sourceBounds.left +
+      sourceBounds.width / 2 -
+      (targetBounds.left + targetBounds.width / 2);
+    const deltaY =
+      sourceBounds.top +
+      sourceBounds.height / 2 -
+      (targetBounds.top + targetBounds.height / 2);
+    const scaleX = sourceBounds.width / Math.max(targetBounds.width, 1);
+    const scaleY = sourceBounds.height / Math.max(targetBounds.height, 1);
+
+    const animation = ghost.animate(
+      [
+        {
+          opacity: 1,
+          transform: `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`,
+        },
+        {
+          opacity: 1,
+          transform: "translate(0, 0) scale(1)",
+        },
+      ],
+      { ...queueDockFlipTiming, fill: "both" },
+    );
+
+    queueDockFlipAnimationRef.current = animation;
+    animation.finished
+      .catch(() => {})
+      .finally(() => {
+        if (queueDockFlipAnimationRef.current !== animation) return;
+
+        queueDockFlipAnimationRef.current = null;
+        setQueueDockGhost(null);
+        setIsMiniPlayerReturning(false);
+      });
+  }, [queueDockGhost]);
 
   const changeTrack = (nextIndex, direction = 1) => {
     const normalizedIndex = (nextIndex + tracks.length) % tracks.length;
@@ -319,6 +450,56 @@ function App() {
     }
 
     setPlayOrder(tracks.map((_, index) => index));
+  };
+
+  const openQueue = useCallback(() => {
+    if (controlDockRef.current?.isConnected) {
+      pendingQueueDockFlipRef.current = {
+        direction: "open",
+        bounds: getPlainBounds(controlDockRef.current.getBoundingClientRect()),
+      };
+    }
+
+    queueDockFlipAnimationRef.current?.cancel();
+    setQueueDockGhost(null);
+    setIsMiniPlayerReturning(false);
+    setIsMiniPlayerVisible(true);
+    setIsQueueOpen(true);
+  }, []);
+
+  const closeQueue = useCallback(() => {
+    const miniBounds = miniControlDockRef.current?.isConnected
+      ? getPlainBounds(miniControlDockRef.current.getBoundingClientRect())
+      : null;
+    const targetBounds = controlDockRef.current?.isConnected
+      ? getPlainBounds(controlDockRef.current.getBoundingClientRect())
+      : null;
+
+    queueDockFlipAnimationRef.current?.cancel();
+
+    if (miniBounds && targetBounds) {
+      setQueueDockGhost({
+        sourceBounds: miniBounds,
+        targetBounds,
+      });
+      setIsMiniPlayerReturning(true);
+    } else {
+      setIsMiniPlayerReturning(false);
+      setQueueDockGhost(null);
+    }
+
+    pendingQueueDockFlipRef.current = null;
+    setIsMiniPlayerVisible(false);
+    setIsQueueOpen(false);
+  }, []);
+
+  const toggleQueue = () => {
+    if (isQueueOpen) {
+      closeQueue();
+      return;
+    }
+
+    openQueue();
   };
 
   const nextTrack = () => {
@@ -389,7 +570,7 @@ function App() {
       changeTrack(nextIndex);
       setIsPlaying(true);
     }
-    setIsQueueOpen(false);
+    closeQueue();
   };
 
   useEffect(() => {
@@ -399,11 +580,256 @@ function App() {
 
   useEffect(() => {
     const closeOnEscape = (event) => {
-      if (event.key === "Escape") setIsQueueOpen(false);
+      if (event.key === "Escape") closeQueue();
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, []);
+  }, [closeQueue]);
+
+  const renderPlayerDockContent = ({ interactive = true } = {}) => (
+    <>
+      <div
+        className="control-column transport-column"
+        aria-label="Controles de reproducción"
+      >
+        <IconButton
+          label="Canción anterior"
+          onClick={interactive ? previousTrack : undefined}
+        >
+          <SkipBack size={22} fill="currentColor" />
+        </IconButton>
+        <button
+          type="button"
+          className="play-button"
+          aria-label={isPlaying ? "Pausar" : "Reproducir"}
+          onClick={interactive ? () => setIsPlaying(!isPlaying) : undefined}
+        >
+          {isPlaying ? (
+            <Pause size={20} fill="currentColor" />
+          ) : (
+            <Play size={20} fill="currentColor" />
+          )}
+        </button>
+        <IconButton
+          label="Siguiente canción"
+          onClick={interactive ? nextTrack : undefined}
+        >
+          <SkipForward size={22} fill="currentColor" />
+        </IconButton>
+      </div>
+
+      <div
+        className="now-playing-badge"
+        aria-label={`Reproduciendo ${track.title} de ${track.artist}`}
+      >
+        <div className="badge-cover-stack">
+          <img
+            className={`badge-cover ${isChanging ? "is-changing" : ""}`}
+            src={track.image}
+            alt={`Portada de ${track.title}`}
+          />
+          {transitionTrack && (
+            <img
+              className="badge-cover badge-cover-next"
+              src={transitionTrack.image}
+              alt=""
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        <div className="badge-copy-stack">
+          <div className={`badge-copy ${isChanging ? "is-changing" : ""}`}>
+            <strong>{track.title}</strong>
+            <span>{track.artist}</span>
+          </div>
+          {transitionTrack && (
+            <div className="badge-copy badge-copy-next">
+              <strong>{transitionTrack.title}</strong>
+              <span>{transitionTrack.artist}</span>
+            </div>
+          )}
+        </div>
+        <div className="badge-tools">
+          <IconButton
+            className={`favorite-button ${isFavoriteBursting ? "is-bursting" : ""}`}
+            label={isTrackLiked ? "Quitar de favoritos" : "Añadir a favoritos"}
+            active={isTrackLiked}
+            onClick={interactive ? toggleFavorite : undefined}
+          >
+            <span
+              className="favorite-heart"
+              style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
+              aria-hidden="true"
+            >
+              <Heart className="favorite-heart-outline" size={17} fill="none" />
+              <Heart
+                className="favorite-heart-fill"
+                size={17}
+                fill="currentColor"
+              />
+            </span>
+          </IconButton>
+        </div>
+        <div className="badge-progress">
+          <span className="badge-time">{currentTime}</span>
+          <span
+            className="badge-progress-fill"
+            style={{ "--progress": `${progressPercent}%` }}
+            aria-hidden="true"
+          />
+          <input
+            aria-label="Progreso de la canción"
+            type="range"
+            min="0"
+            max={track.durationSeconds}
+            value={progress}
+            onChange={
+              interactive
+                ? (event) => setProgress(Number(event.target.value))
+                : undefined
+            }
+            readOnly={!interactive}
+            tabIndex={interactive ? undefined : -1}
+          />
+          <span className="badge-time">{track.duration}</span>
+        </div>
+      </div>
+
+      <div
+        className="control-column utility-column"
+        aria-label="Controles adicionales"
+      >
+        <IconButton
+          label={isShuffling ? "Desactivar aleatorio" : "Activar aleatorio"}
+          active={isShuffling}
+          onClick={interactive ? toggleShuffle : undefined}
+        >
+          <Shuffle size={19} />
+        </IconButton>
+        <IconButton
+          label={
+            isQueueOpen
+              ? "Cerrar cola de reproducción"
+              : "Abrir cola de reproducción"
+          }
+          active={isQueueOpen}
+          onClick={interactive ? toggleQueue : undefined}
+        >
+          <ListMusic size={19} />
+        </IconButton>
+        <div className="volume-control">
+          <IconButton
+            label={isMuted ? "Activar sonido" : "Silenciar"}
+            active={isMuted}
+            onClick={
+              interactive ? () => setIsMuted((current) => !current) : undefined
+            }
+          >
+            {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+          </IconButton>
+          <div
+            className="volume-slider"
+            style={{ "--volume-position": `${isMuted ? 0 : volume}%` }}
+          >
+            <span className="volume-slider-fill" aria-hidden="true" />
+            <span className="volume-slider-thumb" aria-hidden="true" />
+            <input
+              aria-label="Volumen"
+              type="range"
+              min="0"
+              max="100"
+              value={isMuted ? 0 : volume}
+              onChange={interactive ? handleVolumeChange : undefined}
+              readOnly={!interactive}
+              tabIndex={interactive ? undefined : -1}
+            />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  const renderMiniPlayerControls = ({ interactive = true } = {}) => (
+    <>
+      <div
+        className="control-column transport-column"
+        aria-label="Controles de reproducción"
+      >
+        <IconButton
+          label="Canción anterior"
+          onClick={interactive ? previousTrack : undefined}
+        >
+          <SkipBack size={19} fill="currentColor" />
+        </IconButton>
+        <button
+          type="button"
+          className="play-button"
+          aria-label={isPlaying ? "Pausar" : "Reproducir"}
+          onClick={interactive ? () => setIsPlaying(!isPlaying) : undefined}
+        >
+          {isPlaying ? (
+            <Pause size={18} fill="currentColor" />
+          ) : (
+            <Play size={18} fill="currentColor" />
+          )}
+        </button>
+        <IconButton
+          label="Siguiente canción"
+          onClick={interactive ? nextTrack : undefined}
+        >
+          <SkipForward size={19} fill="currentColor" />
+        </IconButton>
+      </div>
+
+      <div
+        className="control-column utility-column"
+        aria-label="Controles adicionales"
+      >
+        <IconButton
+          label={isShuffling ? "Desactivar aleatorio" : "Activar aleatorio"}
+          active={isShuffling}
+          onClick={interactive ? toggleShuffle : undefined}
+        >
+          <Shuffle size={17} />
+        </IconButton>
+        <IconButton
+          label="Cerrar cola de reproducción"
+          active={isQueueOpen}
+          onClick={interactive ? toggleQueue : undefined}
+        >
+          <ListMusic size={17} />
+        </IconButton>
+        <div className="volume-control">
+          <IconButton
+            label={isMuted ? "Activar sonido" : "Silenciar"}
+            active={isMuted}
+            onClick={
+              interactive ? () => setIsMuted((current) => !current) : undefined
+            }
+          >
+            {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          </IconButton>
+          <div
+            className="volume-slider"
+            style={{ "--volume-position": `${isMuted ? 0 : volume}%` }}
+          >
+            <span className="volume-slider-fill" aria-hidden="true" />
+            <span className="volume-slider-thumb" aria-hidden="true" />
+            <input
+              aria-label="Volumen"
+              type="range"
+              min="0"
+              max="100"
+              value={isMuted ? 0 : volume}
+              onChange={interactive ? handleVolumeChange : undefined}
+              readOnly={!interactive}
+              tabIndex={interactive ? undefined : -1}
+            />
+          </div>
+        </div>
+      </div>
+    </>
+  );
 
   const renderAlbumCarousel = (carouselTrackIndex, className) => {
     const carouselOrderPosition = playOrder.indexOf(carouselTrackIndex);
@@ -442,8 +868,8 @@ function App() {
             className="album-caption"
             style={{ "--card-image": `url(${item.image})` }}
           >
-            <strong>{item.artist}</strong>
-            <small>{item.title}</small>
+            <strong>{item.title}</strong>
+            <small>{item.artist}</small>
           </span>
         </div>
       );
@@ -476,8 +902,10 @@ function App() {
       <div className="grain" />
 
       <section
-        className="player-layout"
+        className={`player-layout ${isQueueOpen ? "is-queue-open" : ""} ${isMiniPlayerReturning ? "is-restoring-player" : ""}`}
         aria-label="Reproductor de música Aurora"
+        aria-hidden={isQueueOpen}
+        inert={isQueueOpen}
       >
         <div className="stage">
           <div
@@ -497,155 +925,8 @@ function App() {
           </div>
         </div>
 
-        <footer className="control-dock">
-          <div
-            className="control-column transport-column"
-            aria-label="Controles de reproducción"
-          >
-            <IconButton label="Canción anterior" onClick={previousTrack}>
-              <SkipBack size={22} fill="currentColor" />
-            </IconButton>
-            <button
-              type="button"
-              className="play-button"
-              aria-label={isPlaying ? "Pausar" : "Reproducir"}
-              onClick={() => setIsPlaying(!isPlaying)}
-            >
-              {isPlaying ? (
-                <Pause size={20} fill="currentColor" />
-              ) : (
-                <Play size={20} fill="currentColor" />
-              )}
-            </button>
-            <IconButton label="Siguiente canción" onClick={nextTrack}>
-              <SkipForward size={22} fill="currentColor" />
-            </IconButton>
-          </div>
-
-          <div
-            className="now-playing-badge"
-            aria-label={`Reproduciendo ${track.title} de ${track.artist}`}
-          >
-            <div className="badge-cover-stack">
-              <img
-                className={`badge-cover ${isChanging ? "is-changing" : ""}`}
-                src={track.image}
-                alt={`Portada de ${track.title}`}
-              />
-              {transitionTrack && (
-                <img
-                  className="badge-cover badge-cover-next"
-                  src={transitionTrack.image}
-                  alt=""
-                  aria-hidden="true"
-                />
-              )}
-            </div>
-            <div className="badge-copy-stack">
-              <div className={`badge-copy ${isChanging ? "is-changing" : ""}`}>
-                <strong>{track.artist}</strong>
-                <span>{track.title}</span>
-              </div>
-              {transitionTrack && (
-                <div className="badge-copy badge-copy-next">
-                  <strong>{transitionTrack.artist}</strong>
-                  <span>{transitionTrack.title}</span>
-                </div>
-              )}
-            </div>
-            <div className="badge-tools">
-              <IconButton
-                className={`favorite-button ${isFavoriteBursting ? "is-bursting" : ""}`}
-                label={
-                  isTrackLiked ? "Quitar de favoritos" : "Añadir a favoritos"
-                }
-                active={isTrackLiked}
-                onClick={toggleFavorite}
-              >
-                <span
-                  className="favorite-heart"
-                  style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
-                  aria-hidden="true"
-                >
-                  <Heart
-                    className="favorite-heart-outline"
-                    size={17}
-                    fill="none"
-                  />
-                  <Heart
-                    className="favorite-heart-fill"
-                    size={17}
-                    fill="currentColor"
-                  />
-                </span>
-              </IconButton>
-            </div>
-            <div className="badge-progress">
-              <span className="badge-time">{currentTime}</span>
-              <span
-                className="badge-progress-fill"
-                style={{ "--progress": `${progressPercent}%` }}
-                aria-hidden="true"
-              />
-              <input
-                aria-label="Progreso de la canción"
-                type="range"
-                min="0"
-                max={track.durationSeconds}
-                value={progress}
-                onChange={(event) => setProgress(Number(event.target.value))}
-              />
-              <span className="badge-time">{track.duration}</span>
-            </div>
-          </div>
-
-          <div
-            className="control-column utility-column"
-            aria-label="Controles adicionales"
-          >
-            <IconButton
-              label={isShuffling ? "Desactivar aleatorio" : "Activar aleatorio"}
-              active={isShuffling}
-              onClick={toggleShuffle}
-            >
-              <Shuffle size={19} />
-            </IconButton>
-            <IconButton
-              label={
-                isQueueOpen
-                  ? "Cerrar cola de reproducción"
-                  : "Abrir cola de reproducción"
-              }
-              active={isQueueOpen}
-              onClick={() => setIsQueueOpen((current) => !current)}
-            >
-              <ListMusic size={19} />
-            </IconButton>
-            <div className="volume-control">
-              <IconButton
-                label={isMuted ? "Activar sonido" : "Silenciar"}
-                active={isMuted}
-                onClick={() => setIsMuted((current) => !current)}
-              >
-                {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
-              </IconButton>
-              <div
-                className="volume-slider"
-                style={{ "--volume-position": `${isMuted ? 0 : volume}%` }}
-              >
-                <span className="volume-slider-fill" aria-hidden="true" />
-                <span className="volume-slider-thumb" aria-hidden="true" />
-                <input
-                  aria-label="Volumen"
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={isMuted ? 0 : volume}
-                  onChange={handleVolumeChange}
-                />
-              </div>
-            </div>
-          </div>
+        <footer className="control-dock" ref={controlDockRef}>
+          {renderPlayerDockContent()}
         </footer>
       </section>
 
@@ -655,7 +936,7 @@ function App() {
         aria-label="Cerrar cola de reproducción"
         aria-hidden={!isQueueOpen}
         tabIndex={isQueueOpen ? 0 : -1}
-        onClick={() => setIsQueueOpen(false)}
+        onClick={closeQueue}
       />
       <aside
         className={`queue-panel ${isQueueOpen ? "is-open" : ""}`}
@@ -670,7 +951,7 @@ function App() {
           </div>
           <IconButton
             label="Cerrar cola de reproducción"
-            onClick={() => setIsQueueOpen(false)}
+            onClick={closeQueue}
           >
             <X size={20} />
           </IconButton>
@@ -698,7 +979,7 @@ function App() {
                   <span className="queue-track-copy">
                     <strong>{queueTrack.title}</strong>
                     <small>
-                      By {queueTrack.artist} <i>•</i> {queueIndex + 1} /{" "}
+                      {queueTrack.artist} <i>•</i> {queueIndex + 1} /{" "}
                       {playOrder.length}
                     </small>
                   </span>
@@ -723,6 +1004,31 @@ function App() {
           })}
         </div>
       </aside>
+      {isMiniPlayerVisible && (
+        <footer
+          className={`control-dock mini-control-dock ${isQueueOpen ? "is-open" : ""}`}
+          ref={miniControlDockRef}
+          aria-label="Mini reproductor"
+        >
+          {renderMiniPlayerControls()}
+        </footer>
+      )}
+      {queueDockGhost && (
+        <footer
+          className="control-dock queue-dock-ghost"
+          ref={queueDockGhostRef}
+          aria-hidden="true"
+          inert
+          style={{
+            left: `${queueDockGhost.targetBounds.left}px`,
+            top: `${queueDockGhost.targetBounds.top}px`,
+            width: `${queueDockGhost.targetBounds.width}px`,
+            height: `${queueDockGhost.targetBounds.height}px`,
+          }}
+        >
+          {renderPlayerDockContent({ interactive: false })}
+        </footer>
+      )}
     </main>
   );
 }
