@@ -337,7 +337,7 @@ function App() {
   );
   const currentOrderPosition = playOrder.indexOf(trackIndex);
   const activeQueueTrackIndex = transitionTrackIndex ?? trackIndex;
-  const mobileQueueTrackIndexes = useMemo(() => {
+  const queuedTrackIndexes = useMemo(() => {
     const activeOrderPosition = playOrder.indexOf(activeQueueTrackIndex);
 
     if (activeOrderPosition === -1) {
@@ -1293,7 +1293,7 @@ function App() {
   const renderMiniPlayerControls = ({ interactive = true } = {}) => (
     <>
       {renderNowPlayingBadge({
-        className: "mobile-mini-badge",
+        className: "mini-player-badge",
         interactive,
         showFavorite: false,
       })}
@@ -1302,13 +1302,6 @@ function App() {
         className="control-column transport-column"
         aria-label="Controles de reproducción"
       >
-        <IconButton
-          className="transport-skip transport-previous"
-          label="Canción anterior"
-          onClick={interactive ? previousTrack : undefined}
-        >
-          <SkipBack size={19} fill="currentColor" />
-        </IconButton>
         <button
           type="button"
           className="play-button"
@@ -1350,35 +1343,6 @@ function App() {
         >
           <ListMusic size={17} />
         </IconButton>
-        <div className="volume-control">
-          <IconButton
-            className="utility-action volume-action"
-            label={isMuted ? "Activar sonido" : "Silenciar"}
-            active={isMuted}
-            onClick={
-              interactive ? () => setIsMuted((current) => !current) : undefined
-            }
-          >
-            {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-          </IconButton>
-          <div
-            className="volume-slider"
-            style={{ "--volume-position": `${isMuted ? 0 : volume}%` }}
-          >
-            <span className="volume-slider-fill" aria-hidden="true" />
-            <span className="volume-slider-thumb" aria-hidden="true" />
-            <input
-              aria-label="Volumen"
-              type="range"
-              min="0"
-              max="100"
-              value={isMuted ? 0 : volume}
-              onChange={interactive ? handleVolumeChange : undefined}
-              readOnly={!interactive}
-              tabIndex={interactive ? undefined : -1}
-            />
-          </div>
-        </div>
       </div>
     </>
   );
@@ -1584,7 +1548,11 @@ function App() {
         <div className="queue-header">
           <div>
             <h2>A continuación</h2>
-            <span>{playOrder.length} canciones en cola</span>
+            <span>
+              {queuedTrackIndexes.length === 1
+                ? "1 canción en cola"
+                : `${queuedTrackIndexes.length} canciones en cola`}
+            </span>
           </div>
           <IconButton
             label="Cerrar cola de reproducción"
@@ -1595,13 +1563,14 @@ function App() {
           </IconButton>
         </div>
         <div className="queue-list queue-list-desktop">
-          {playOrder.map((itemIndex) => {
+          {queuedTrackIndexes.map((itemIndex) => {
             const queueTrack = tracks[itemIndex];
-            const isCurrent = itemIndex === trackIndex;
+            const isReturningToQueue =
+              transitionTrackIndex !== null && itemIndex === trackIndex;
             return (
               <div
-                className={`queue-row ${isCurrent ? "is-current" : ""}`}
-                key={queueTrack.title}
+                className={`queue-row ${isReturningToQueue ? "is-returning-to-queue" : ""}`}
+                key={`desktop-${queueTrack.title}`}
                 ref={setQueueRowRef(`desktop-${itemIndex}`)}
               >
                 <button
@@ -1626,18 +1595,10 @@ function App() {
                 </button>
                 <IconButton
                   className="queue-play-button"
-                  label={
-                    isCurrent && isPlaying
-                      ? `Pausar ${queueTrack.title}`
-                      : `Reproducir ${queueTrack.title}`
-                  }
+                  label={`Reproducir ${queueTrack.title}`}
                   onClick={() => selectQueueTrack(itemIndex)}
                 >
-                  {isCurrent && isPlaying ? (
-                    <Pause size={16} fill="currentColor" />
-                  ) : (
-                    <Play size={16} fill="currentColor" />
-                  )}
+                  <Play size={16} fill="currentColor" />
                 </IconButton>
               </div>
             );
@@ -1646,13 +1607,13 @@ function App() {
         <div className="mobile-queue-list-meta">
           <span>A continuación</span>
           <span>
-            {mobileQueueTrackIndexes.length === 1
-              ? "1 canción en fila"
-              : `${mobileQueueTrackIndexes.length} canciones en fila`}
+            {queuedTrackIndexes.length === 1
+              ? "1 canción en cola"
+              : `${queuedTrackIndexes.length} canciones en cola`}
           </span>
         </div>
         <div className="queue-list queue-list-mobile">
-          {mobileQueueTrackIndexes.map((itemIndex) => {
+          {queuedTrackIndexes.map((itemIndex) => {
             const queueTrack = tracks[itemIndex];
             const isReturningToQueue =
               transitionTrackIndex !== null && itemIndex === trackIndex;
