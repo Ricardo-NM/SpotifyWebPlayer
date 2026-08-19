@@ -73,7 +73,7 @@ export function App() {
           isMiniPlayerReturning && "is-restoring-player",
         )}
         ref={playerLayoutRef}
-        aria-label="Reproductor de música Aurora"
+        aria-label="Reproductor web de música"
         aria-hidden={isQueueOpen}
         inert={isQueueOpen}
       >
