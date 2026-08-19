@@ -140,6 +140,17 @@ function isMobileQueueViewport() {
   return window.matchMedia("(max-width: 640px)").matches;
 }
 
+function blurCurrentFocus() {
+  const activeElement = document.activeElement;
+  if (activeElement instanceof HTMLElement && activeElement !== document.body) {
+    activeElement.blur();
+  }
+}
+
+function focusWithoutScroll(element) {
+  element?.focus({ preventScroll: true });
+}
+
 function getPlainBounds(bounds) {
   return {
     left: bounds.left,
@@ -154,11 +165,13 @@ function IconButton({
   active = false,
   className = "",
   children,
+  buttonRef,
   onClick,
 }) {
   return (
     <button
       type="button"
+      ref={buttonRef}
       className={`icon-button ${active ? "is-active" : ""} ${className}`}
       aria-label={label}
       aria-pressed={active}
@@ -288,9 +301,16 @@ function App() {
   const [repoStars, setRepoStars] = useState(0);
   const carouselCardRefs = useRef(new Map());
   const queueRowRefs = useRef(new Map());
+  const playerLayoutRef = useRef(null);
+  const queuePanelRef = useRef(null);
+  const queueCloseButtonRef = useRef(null);
+  const queueSheetHandleRef = useRef(null);
   const controlDockRef = useRef(null);
   const miniControlDockRef = useRef(null);
   const queueDockGhostRef = useRef(null);
+  const lastQueueTriggerRef = useRef(null);
+  const shouldFocusQueueRef = useRef(false);
+  const shouldRestorePlayerFocusRef = useRef(false);
   const favoriteToastTimeoutRef = useRef(null);
   const favoriteToastExitTimeoutRef = useRef(null);
   const favoriteToastVisibleRef = useRef(false);
@@ -815,7 +835,14 @@ function App() {
     setPlayOrder(tracks.map((_, index) => index));
   };
 
-  const openQueue = useCallback(() => {
+  const openQueue = useCallback((event) => {
+    if (event?.currentTarget instanceof HTMLElement) {
+      lastQueueTriggerRef.current = event.currentTarget;
+    }
+
+    blurCurrentFocus();
+    shouldFocusQueueRef.current = true;
+    shouldRestorePlayerFocusRef.current = false;
     setIsIntroAnimating(false);
 
     if (controlDockRef.current?.isConnected) {
@@ -835,6 +862,10 @@ function App() {
   }, []);
 
   const closeQueue = useCallback(() => {
+    blurCurrentFocus();
+    shouldFocusQueueRef.current = false;
+    shouldRestorePlayerFocusRef.current = true;
+
     const miniBounds = miniControlDockRef.current?.isConnected
       ? getPlainBounds(miniControlDockRef.current.getBoundingClientRect())
       : null;
@@ -860,13 +891,13 @@ function App() {
     setIsQueueOpen(false);
   }, []);
 
-  const toggleQueue = () => {
+  const toggleQueue = (event) => {
     if (isQueueOpen) {
       closeQueue();
       return;
     }
 
-    openQueue();
+    openQueue(event);
   };
 
   const beginQueueGripGesture = (event) => {
@@ -912,7 +943,7 @@ function App() {
       return;
     }
 
-    if (shouldOpen || shouldToggle) openQueue();
+    if (shouldOpen || shouldToggle) openQueue(event);
   };
 
   const cancelQueueGripGesture = (event) => {
@@ -927,7 +958,7 @@ function App() {
   const handleQueueGripKeyDown = (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    toggleQueue();
+    toggleQueue(event);
   };
 
   const queueGripProps = {
@@ -1035,6 +1066,34 @@ function App() {
   useEffect(() => {
     document.body.classList.toggle("queue-open", isQueueOpen);
     return () => document.body.classList.remove("queue-open");
+  }, [isQueueOpen]);
+
+  useLayoutEffect(() => {
+    if (isQueueOpen && shouldFocusQueueRef.current) {
+      const focusTarget = isMobileQueueViewport()
+        ? queueSheetHandleRef.current
+        : queueCloseButtonRef.current;
+
+      focusWithoutScroll(focusTarget ?? queuePanelRef.current);
+      shouldFocusQueueRef.current = false;
+      return;
+    }
+
+    if (!isQueueOpen && shouldRestorePlayerFocusRef.current) {
+      const fallbackQueueButton =
+        controlDockRef.current?.querySelector(".queue-action");
+      const queueTrigger = lastQueueTriggerRef.current;
+      const restoreTarget =
+        queueTrigger?.isConnected && !queueTrigger.closest("[inert]")
+          ? queueTrigger
+          : fallbackQueueButton;
+
+      if (restoreTarget instanceof HTMLElement) {
+        focusWithoutScroll(restoreTarget);
+      }
+
+      shouldRestorePlayerFocusRef.current = false;
+    }
   }, [isQueueOpen]);
 
   useEffect(() => {
@@ -1461,6 +1520,7 @@ function App() {
 
       <section
         className={`player-layout ${isQueueOpen ? "is-queue-open" : ""} ${isMiniPlayerReturning ? "is-restoring-player" : ""}`}
+        ref={playerLayoutRef}
         aria-label="Reproductor de música Aurora"
         aria-hidden={isQueueOpen}
         inert={isQueueOpen}
@@ -1509,12 +1569,15 @@ function App() {
       />
       <aside
         className={`queue-panel ${isQueueOpen ? "is-open" : ""}`}
+        ref={queuePanelRef}
         aria-label="Cola de reproducción"
         aria-hidden={!isQueueOpen}
         inert={!isQueueOpen}
+        tabIndex={-1}
       >
         <button
           {...queueGripProps}
+          ref={queueSheetHandleRef}
           className="mobile-queue-sheet-handle"
           tabIndex={isQueueOpen ? 0 : -1}
         />
@@ -1523,7 +1586,11 @@ function App() {
             <h2>A continuación</h2>
             <span>{playOrder.length} canciones en cola</span>
           </div>
-          <IconButton label="Cerrar cola de reproducción" onClick={closeQueue}>
+          <IconButton
+            label="Cerrar cola de reproducción"
+            buttonRef={queueCloseButtonRef}
+            onClick={closeQueue}
+          >
             <X size={20} />
           </IconButton>
         </div>
