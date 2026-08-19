@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAppMotion } from "./useAppMotion";
 import { useFavoriteTracks } from "./useFavoriteTracks";
 import { useFlipAnimations } from "./useFlipAnimations";
@@ -10,6 +10,7 @@ export function usePlayerController() {
   const {
     isIntroAnimating,
     isPageLeaving,
+    restartIntro,
     setIsIntroAnimating,
   } = useAppMotion();
   const formattedRepoStars = useRepoStars();
@@ -31,6 +32,16 @@ export function usePlayerController() {
     closeFavoriteToast: favoriteControls.closeFavoriteToast,
     closeQueue: queueControls.closeQueue,
   });
+
+  const wasTracksLoadingRef = useRef(playback.isTracksLoading);
+
+  useEffect(() => {
+    if (wasTracksLoadingRef.current && !playback.isTracksLoading) {
+      restartIntro();
+    }
+
+    wasTracksLoadingRef.current = playback.isTracksLoading;
+  }, [playback.isTracksLoading, restartIntro]);
 
   const flipAnimations = useFlipAnimations({
     playOrder: playback.playOrder,
@@ -103,6 +114,7 @@ export function usePlayerController() {
     isMiniPlayerVisible: queueControls.isMiniPlayerVisible,
     isPageLeaving,
     isQueueOpen: queueControls.isQueueOpen,
+    isTracksLoading: playback.isTracksLoading,
     miniControlDockRef: queueControls.miniControlDockRef,
     playerLayoutRef: queueControls.playerLayoutRef,
     playOrder: playback.playOrder,

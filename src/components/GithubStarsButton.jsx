@@ -6,17 +6,28 @@ export function GithubStarsButton({
   formattedRepoStars,
   githubIconUrl,
   isIntroAnimating,
+  isInteractionLocked = false,
 }) {
+  const handleClick = (event) => {
+    if (!isInteractionLocked) return;
+
+    event.preventDefault();
+  };
+
   return (
     <a
       className={cn(
         "github-stars-button",
         isIntroAnimating && "is-github-stars-intro",
+        isInteractionLocked && "is-interaction-locked",
       )}
       href={githubRepoUrl}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Abrir repositorio WebPlayer en GitHub, ${formattedRepoStars} estrellas`}
+      aria-disabled={isInteractionLocked}
+      aria-label={`Abrir repositorio SpotifyWebPlayer en GitHub, ${formattedRepoStars} estrellas`}
+      tabIndex={isInteractionLocked ? -1 : 0}
+      onClick={handleClick}
     >
       <span className="github-stars-surface" aria-hidden="true" />
       <img className="github-stars-logo" src={githubIconUrl} alt="" />

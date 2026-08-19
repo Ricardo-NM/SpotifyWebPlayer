@@ -24,11 +24,15 @@ export function AlbumCarousel({
 
   const renderCard = (itemIndex, offset, key, extraClass = "") => {
     const item = tracks[itemIndex];
+    if (!item) return null;
+
     const isEdgeEntering =
       isTransitioning &&
       offset === enteringOffset &&
       itemIndex === exitItemIndex;
-    const cardKey = isEdgeEntering ? `${itemIndex}-edge-enter` : key;
+    const cardKey = isEdgeEntering
+      ? `${itemIndex}-${offset}-edge-enter`
+      : `${key}-${offset}`;
     const position = offset === 0 ? "center" : offset < 0 ? "left" : "right";
     const transitionDirectionName =
       transitionDirection === 1 ? "forward" : "backward";

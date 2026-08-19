@@ -1,22 +1,38 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pageExitFadeDuration, prefersReducedMotion } from "../utils/player";
 
 export function useAppMotion() {
   const [isIntroAnimating, setIsIntroAnimating] = useState(true);
   const [isPageLeaving, setIsPageLeaving] = useState(false);
+  const introTimeoutRef = useRef(null);
 
-  useEffect(() => {
+  const stopIntroTimer = useCallback(() => {
+    if (introTimeoutRef.current === null) return;
+
+    window.clearTimeout(introTimeoutRef.current);
+    introTimeoutRef.current = null;
+  }, []);
+
+  const restartIntro = useCallback(() => {
+    stopIntroTimer();
+
     if (prefersReducedMotion()) {
       setIsIntroAnimating(false);
-      return undefined;
+      return;
     }
 
-    const introTimeout = window.setTimeout(() => {
+    setIsIntroAnimating(true);
+    introTimeoutRef.current = window.setTimeout(() => {
       setIsIntroAnimating(false);
+      introTimeoutRef.current = null;
     }, 2850);
+  }, [stopIntroTimer]);
 
-    return () => window.clearTimeout(introTimeout);
-  }, []);
+  useEffect(() => {
+    restartIntro();
+
+    return stopIntroTimer;
+  }, [restartIntro, stopIntroTimer]);
 
   useEffect(() => {
     if (prefersReducedMotion()) return undefined;
@@ -70,6 +86,7 @@ export function useAppMotion() {
   return {
     isIntroAnimating,
     isPageLeaving,
+    restartIntro,
     setIsIntroAnimating,
   };
 }

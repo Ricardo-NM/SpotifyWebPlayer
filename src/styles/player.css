@@ -62,6 +62,9 @@ body.is-page-leaving .player-shell { pointer-events: none; animation: page-fade-
 .ambient-one { top: 18%; left: 5%; }
 .ambient-two { right: -8%; bottom: 9%; opacity: .13; }
 .grain { position: absolute; inset: 0; z-index: -2; opacity: .055; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E"); mix-blend-mode: screen; }
+.spotify-boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 12px; color: rgba(255, 255, 255, .72); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.spotify-boot-ring { width: 18px; height: 18px; border: 2px solid rgba(255, 255, 255, .18); border-top-color: var(--track-accent); border-radius: 50%; animation: spotify-boot-spin .75s linear infinite; }
+@keyframes spotify-boot-spin { to { transform: rotate(360deg); } }
 .developer-credit { position: absolute; top: 17px; left: 50%; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 7px; color: rgba(255, 255, 255, .42); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0; pointer-events: none; transform: translateX(-50%); white-space: nowrap; overflow: hidden; border-radius: 8px; }
 .developer-credit img { width: 14px; height: 14px; flex: 0 0 auto; opacity: .42; filter: brightness(0) invert(1); }
 .signature-text { display: inline-flex; align-items: center; }
@@ -69,8 +72,9 @@ body.is-page-leaving .player-shell { pointer-events: none; animation: page-fade-
 .signature-icon { width: 14px; height: 14px; flex: 0 0 auto; display: grid; place-items: center; transform: translateY(0); }
 .signature-icon img { width: 100%; height: 100%; }
 .developer-credit.is-signature-intro .signature-char,
-.developer-credit.is-signature-intro .signature-icon { animation: signature-char-drop .3s cubic-bezier(.22, .8, .2, 1) calc(1.32s + (var(--char-index) * .014s)) both; }
+.developer-credit.is-signature-intro .signature-icon { animation: signature-char-drop .3s cubic-bezier(.22, .8, .2, 1) calc(.24s + (var(--char-index) * .014s)) both; }
 .github-stars-button { position: absolute; top: 6px; right: 24px; z-index: 13; min-height: 36px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: #fff; font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: 0; text-decoration: none; border-radius: 12px; isolation: isolate; overflow: hidden; cursor: pointer; transform-origin: center; transition: transform .2s ease; }
+.github-stars-button.is-interaction-locked { pointer-events: none; cursor: default; }
 .github-stars-button:active { transform: scale(.96); }
 .github-stars-button:focus-visible { outline: 2px solid var(--track-accent); outline-offset: 3px; }
 .github-stars-surface { position: absolute; inset: 0; z-index: -1; border: 1px solid rgba(139, 159, 207, .42); border-radius: inherit; background: rgba(7, 10, 24, .54); box-shadow: 0 10px 26px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .08); backdrop-filter: blur(20px) saturate(1.12); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; transform-origin: center; }
@@ -79,10 +83,10 @@ body.is-page-leaving .player-shell { pointer-events: none; animation: page-fade-
 .github-star-icon { position: relative; z-index: 1; flex: 0 0 auto; color: #ffd43b; stroke: currentColor; fill: transparent; transform-origin: center; transition: fill .2s ease, transform .2s ease; }
 .github-stars-button:hover .github-star-icon { fill: currentColor; transform: scale(1.04); }
 .github-stars-count { position: relative; z-index: 1; min-width: 1ch; color: rgba(255, 255, 255, .94); font-variant-numeric: tabular-nums; transform-origin: left center; }
-.github-stars-button.is-github-stars-intro .github-stars-surface { animation: github-stars-surface-intro .3s cubic-bezier(.22, .8, .2, 1) 2.04s both; }
-.github-stars-button.is-github-stars-intro .github-stars-logo { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) 2.18s both; }
-.github-stars-button.is-github-stars-intro .github-star-icon { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) 2.32s both; }
-.github-stars-button.is-github-stars-intro .github-stars-count { animation: github-stars-count-intro .26s cubic-bezier(.22, .8, .2, 1) 2.46s both; }
+.github-stars-button.is-github-stars-intro .github-stars-surface { animation: github-stars-surface-intro .3s cubic-bezier(.22, .8, .2, 1) .24s both; }
+.github-stars-button.is-github-stars-intro .github-stars-logo { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) .38s both; }
+.github-stars-button.is-github-stars-intro .github-star-icon { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) .5s both; }
+.github-stars-button.is-github-stars-intro .github-stars-count { animation: github-stars-count-intro .26s cubic-bezier(.22, .8, .2, 1) .64s both; }
 
 .player-layout { min-height: 100vh; width: min(1320px, 100%); margin: 0 auto; padding: 32px 48px 36px; display: flex; flex-direction: column; justify-content: center; position: relative; opacity: 1; transition: opacity .3s ease; }
 .player-layout.is-queue-open { opacity: 0; pointer-events: none; }
