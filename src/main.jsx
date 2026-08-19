@@ -903,6 +903,8 @@ function App() {
             : currentBurstTrackIndex,
         );
       }, 620);
+    } else {
+      closeFavoriteToast();
     }
   };
 
