@@ -136,6 +136,10 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function isMobileQueueViewport() {
+  return window.matchMedia("(max-width: 640px)").matches;
+}
+
 function getPlainBounds(bounds) {
   return {
     left: bounds.left,
@@ -296,6 +300,11 @@ function App() {
   const queueShuffleFlipAnimationsRef = useRef([]);
   const pendingQueueDockFlipRef = useRef(null);
   const queueDockFlipAnimationRef = useRef(null);
+  const queueGripDragRef = useRef({
+    pointerId: null,
+    startY: 0,
+    hasMoved: false,
+  });
 
   const track = tracks[trackIndex];
   const transitionTrack =
@@ -307,6 +316,19 @@ function App() {
     100,
   );
   const currentOrderPosition = playOrder.indexOf(trackIndex);
+  const activeQueueTrackIndex = transitionTrackIndex ?? trackIndex;
+  const mobileQueueTrackIndexes = useMemo(() => {
+    const activeOrderPosition = playOrder.indexOf(activeQueueTrackIndex);
+
+    if (activeOrderPosition === -1) {
+      return playOrder.filter((itemIndex) => itemIndex !== activeQueueTrackIndex);
+    }
+
+    return Array.from({ length: tracks.length - 1 }, (_, index) => {
+      const queueOffset = index + 1;
+      return playOrder[(activeOrderPosition + queueOffset) % tracks.length];
+    });
+  }, [activeQueueTrackIndex, playOrder]);
   const favoriteTrackIndex = transitionTrackIndex ?? trackIndex;
   const isTrackLiked = likedTrackIndexes.has(favoriteTrackIndex);
   const isFavoriteBursting = favoriteBurstTrackIndex === favoriteTrackIndex;
@@ -459,6 +481,8 @@ function App() {
       if (!element.isConnected) return;
 
       const bounds = element.getBoundingClientRect();
+      if (bounds.width === 0 && bounds.height === 0) return;
+
       const styles = window.getComputedStyle(element);
       positions.set(itemIndex, {
         top: bounds.top,
@@ -564,6 +588,11 @@ function App() {
       if (!previousPosition || !element.isConnected) return;
 
       const currentBounds = element.getBoundingClientRect();
+      if (currentBounds.width === 0 && currentBounds.height === 0) {
+        element.style.transition = "";
+        return;
+      }
+
       const deltaY = previousPosition.top - currentBounds.top;
 
       if (Math.abs(deltaY) < 0.5) {
@@ -648,11 +677,14 @@ function App() {
       (targetBounds.top + targetBounds.height / 2);
     const scaleX = sourceBounds.width / Math.max(targetBounds.width, 1);
     const scaleY = sourceBounds.height / Math.max(targetBounds.height, 1);
+    const scaleStart = isMobileQueueViewport()
+      ? "scale(1)"
+      : `scale(${scaleX}, ${scaleY})`;
 
     const openKeyframes = [
       {
         opacity: 0,
-        transform: `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`,
+        transform: `translate(${deltaX}px, ${deltaY}px) ${scaleStart}`,
       },
       {
         opacity: 1,
@@ -695,12 +727,15 @@ function App() {
       (targetBounds.top + targetBounds.height / 2);
     const scaleX = sourceBounds.width / Math.max(targetBounds.width, 1);
     const scaleY = sourceBounds.height / Math.max(targetBounds.height, 1);
+    const scaleStart = isMobileQueueViewport()
+      ? "scale(1)"
+      : `scale(${scaleX}, ${scaleY})`;
 
     const animation = ghost.animate(
       [
         {
           opacity: 1,
-          transform: `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`,
+          transform: `translate(${deltaX}px, ${deltaY}px) ${scaleStart}`,
         },
         {
           opacity: 1,
@@ -750,6 +785,7 @@ function App() {
 
     closeFavoriteToast();
     captureCarouselCardPositions();
+    captureQueueRowPositions();
     setTransitionDirection(direction);
     setTransitionTrackIndex(normalizedIndex);
     setIsChanging(true);
@@ -780,11 +816,15 @@ function App() {
   };
 
   const openQueue = useCallback(() => {
+    setIsIntroAnimating(false);
+
     if (controlDockRef.current?.isConnected) {
       pendingQueueDockFlipRef.current = {
         direction: "open",
         bounds: getPlainBounds(controlDockRef.current.getBoundingClientRect()),
       };
+    } else {
+      pendingQueueDockFlipRef.current = null;
     }
 
     queueDockFlipAnimationRef.current?.cancel();
@@ -827,6 +867,80 @@ function App() {
     }
 
     openQueue();
+  };
+
+  const beginQueueGripGesture = (event) => {
+    if (!isMobileQueueViewport()) return;
+
+    queueGripDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      hasMoved: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const updateQueueGripGesture = (event) => {
+    const dragState = queueGripDragRef.current;
+    if (dragState.pointerId !== event.pointerId) return;
+
+    if (Math.abs(event.clientY - dragState.startY) > 6) {
+      dragState.hasMoved = true;
+      event.preventDefault();
+    }
+  };
+
+  const finishQueueGripGesture = (event) => {
+    const dragState = queueGripDragRef.current;
+    if (dragState.pointerId !== event.pointerId) return;
+
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+
+    const deltaY = event.clientY - dragState.startY;
+    const shouldOpen = deltaY < -24;
+    const shouldClose = deltaY > 24;
+    const shouldToggle = !dragState.hasMoved;
+
+    queueGripDragRef.current = {
+      pointerId: null,
+      startY: 0,
+      hasMoved: false,
+    };
+
+    if (isQueueOpen) {
+      if (shouldClose || shouldToggle) closeQueue();
+      return;
+    }
+
+    if (shouldOpen || shouldToggle) openQueue();
+  };
+
+  const cancelQueueGripGesture = (event) => {
+    if (queueGripDragRef.current.pointerId !== event.pointerId) return;
+    queueGripDragRef.current = {
+      pointerId: null,
+      startY: 0,
+      hasMoved: false,
+    };
+  };
+
+  const handleQueueGripKeyDown = (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    toggleQueue();
+  };
+
+  const queueGripProps = {
+    type: "button",
+    "aria-label": isQueueOpen
+      ? "Cerrar cola de reproducción"
+      : "Abrir cola de reproducción",
+    "aria-expanded": isQueueOpen,
+    onPointerDown: beginQueueGripGesture,
+    onPointerMove: updateQueueGripGesture,
+    onPointerUp: finishQueueGripGesture,
+    onPointerCancel: cancelQueueGripGesture,
+    onKeyDown: handleQueueGripKeyDown,
   };
 
   const nextTrack = () => {
@@ -931,6 +1045,99 @@ function App() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [closeQueue]);
 
+  const renderNowPlayingBadge = ({
+    className = "",
+    interactive = true,
+    showFavorite = true,
+  } = {}) => (
+      <div
+        className={`now-playing-badge ${className}`}
+        aria-label={`Reproduciendo ${track.title} de ${track.artist}`}
+      >
+        <div className="badge-cover-stack">
+          <img
+            className={`badge-cover ${isChanging ? "is-changing" : ""}`}
+            src={track.image}
+            alt={`Portada de ${track.title}`}
+          />
+          {transitionTrack && (
+            <img
+              className="badge-cover badge-cover-next"
+              src={transitionTrack.image}
+              alt=""
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        <div className="badge-copy-stack">
+          <div className={`badge-copy ${isChanging ? "is-changing" : ""}`}>
+            <MarqueeText as="strong">{track.title}</MarqueeText>
+            <MarqueeText>{track.artist}</MarqueeText>
+          </div>
+          {transitionTrack && (
+            <div className="badge-copy badge-copy-next">
+              <MarqueeText as="strong">{transitionTrack.title}</MarqueeText>
+              <MarqueeText>{transitionTrack.artist}</MarqueeText>
+            </div>
+          )}
+        </div>
+        <div className="badge-tools">
+          {showFavorite && (
+            <IconButton
+              className={`favorite-button ${isFavoriteBursting ? "is-bursting" : ""}`}
+              label={
+                isTrackLiked ? "Quitar de favoritos" : "Añadir a favoritos"
+              }
+              active={isTrackLiked}
+              onClick={interactive ? toggleFavorite : undefined}
+            >
+              <span
+                className="favorite-heart"
+                style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
+                aria-hidden="true"
+              >
+                <span className="favorite-heart-icon">
+                  <Heart
+                    className="favorite-heart-outline"
+                    size={17}
+                    fill="none"
+                  />
+                  <Heart
+                    className="favorite-heart-fill"
+                    size={17}
+                    fill="currentColor"
+                  />
+                </span>
+              </span>
+            </IconButton>
+          )}
+        </div>
+        <div className="badge-progress">
+          <span className="badge-time">{currentTime}</span>
+          <span
+            className="badge-progress-fill"
+            style={{ "--progress": `${progressPercent}%` }}
+            aria-hidden="true"
+          />
+          <input
+            aria-label="Progreso de la canción"
+            type="range"
+            min="0"
+            max={track.durationSeconds}
+            value={progress}
+            onChange={
+              interactive
+                ? (event) => setProgress(Number(event.target.value))
+                : undefined
+            }
+            readOnly={!interactive}
+            tabIndex={interactive ? undefined : -1}
+          />
+          <span className="badge-time">{track.duration}</span>
+        </div>
+      </div>
+  );
+
   const renderPlayerDockContent = ({ interactive = true } = {}) => (
     <>
       <div
@@ -965,88 +1172,7 @@ function App() {
         </IconButton>
       </div>
 
-      <div
-        className="now-playing-badge"
-        aria-label={`Reproduciendo ${track.title} de ${track.artist}`}
-      >
-        <div className="badge-cover-stack">
-          <img
-            className={`badge-cover ${isChanging ? "is-changing" : ""}`}
-            src={track.image}
-            alt={`Portada de ${track.title}`}
-          />
-          {transitionTrack && (
-            <img
-              className="badge-cover badge-cover-next"
-              src={transitionTrack.image}
-              alt=""
-              aria-hidden="true"
-            />
-          )}
-        </div>
-        <div className="badge-copy-stack">
-          <div className={`badge-copy ${isChanging ? "is-changing" : ""}`}>
-            <MarqueeText as="strong">{track.title}</MarqueeText>
-            <MarqueeText>{track.artist}</MarqueeText>
-          </div>
-          {transitionTrack && (
-            <div className="badge-copy badge-copy-next">
-              <MarqueeText as="strong">{transitionTrack.title}</MarqueeText>
-              <MarqueeText>{transitionTrack.artist}</MarqueeText>
-            </div>
-          )}
-        </div>
-        <div className="badge-tools">
-          <IconButton
-            className={`favorite-button ${isFavoriteBursting ? "is-bursting" : ""}`}
-            label={isTrackLiked ? "Quitar de favoritos" : "Añadir a favoritos"}
-            active={isTrackLiked}
-            onClick={interactive ? toggleFavorite : undefined}
-          >
-            <span
-              className="favorite-heart"
-              style={{ "--favorite-clip": isTrackLiked ? "0%" : "100%" }}
-              aria-hidden="true"
-            >
-              <span className="favorite-heart-icon">
-                <Heart
-                  className="favorite-heart-outline"
-                  size={17}
-                  fill="none"
-                />
-                <Heart
-                  className="favorite-heart-fill"
-                  size={17}
-                  fill="currentColor"
-                />
-              </span>
-            </span>
-          </IconButton>
-        </div>
-        <div className="badge-progress">
-          <span className="badge-time">{currentTime}</span>
-          <span
-            className="badge-progress-fill"
-            style={{ "--progress": `${progressPercent}%` }}
-            aria-hidden="true"
-          />
-          <input
-            aria-label="Progreso de la canción"
-            type="range"
-            min="0"
-            max={track.durationSeconds}
-            value={progress}
-            onChange={
-              interactive
-                ? (event) => setProgress(Number(event.target.value))
-                : undefined
-            }
-            readOnly={!interactive}
-            tabIndex={interactive ? undefined : -1}
-          />
-          <span className="badge-time">{track.duration}</span>
-        </div>
-      </div>
+      {renderNowPlayingBadge({ interactive })}
 
       <div
         className="control-column utility-column"
@@ -1107,6 +1233,12 @@ function App() {
 
   const renderMiniPlayerControls = ({ interactive = true } = {}) => (
     <>
+      {renderNowPlayingBadge({
+        className: "mobile-mini-badge",
+        interactive,
+        showFavorite: false,
+      })}
+
       <div
         className="control-column transport-column"
         aria-label="Controles de reproducción"
@@ -1370,12 +1502,22 @@ function App() {
         tabIndex={isQueueOpen ? 0 : -1}
         onClick={closeQueue}
       />
+      <button
+        {...queueGripProps}
+        className={`mobile-queue-peek ${isQueueOpen ? "is-hidden" : ""} ${isIntroAnimating ? "is-intro-entering" : ""}`}
+        tabIndex={isQueueOpen ? -1 : 0}
+      />
       <aside
         className={`queue-panel ${isQueueOpen ? "is-open" : ""}`}
         aria-label="Cola de reproducción"
         aria-hidden={!isQueueOpen}
         inert={!isQueueOpen}
       >
+        <button
+          {...queueGripProps}
+          className="mobile-queue-sheet-handle"
+          tabIndex={isQueueOpen ? 0 : -1}
+        />
         <div className="queue-header">
           <div>
             <h2>A continuación</h2>
@@ -1385,15 +1527,15 @@ function App() {
             <X size={20} />
           </IconButton>
         </div>
-        <div className="queue-list">
-          {playOrder.map((itemIndex, queueIndex) => {
+        <div className="queue-list queue-list-desktop">
+          {playOrder.map((itemIndex) => {
             const queueTrack = tracks[itemIndex];
             const isCurrent = itemIndex === trackIndex;
             return (
               <div
                 className={`queue-row ${isCurrent ? "is-current" : ""}`}
                 key={queueTrack.title}
-                ref={setQueueRowRef(itemIndex)}
+                ref={setQueueRowRef(`desktop-${itemIndex}`)}
               >
                 <button
                   type="button"
@@ -1429,6 +1571,57 @@ function App() {
                   ) : (
                     <Play size={16} fill="currentColor" />
                   )}
+                </IconButton>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mobile-queue-list-meta">
+          <span>A continuación</span>
+          <span>
+            {mobileQueueTrackIndexes.length === 1
+              ? "1 canción en fila"
+              : `${mobileQueueTrackIndexes.length} canciones en fila`}
+          </span>
+        </div>
+        <div className="queue-list queue-list-mobile">
+          {mobileQueueTrackIndexes.map((itemIndex) => {
+            const queueTrack = tracks[itemIndex];
+            const isReturningToQueue =
+              transitionTrackIndex !== null && itemIndex === trackIndex;
+
+            return (
+              <div
+                className={`queue-row ${isReturningToQueue ? "is-returning-to-queue" : ""}`}
+                key={`mobile-${queueTrack.title}`}
+                ref={setQueueRowRef(`mobile-${itemIndex}`)}
+              >
+                <button
+                  type="button"
+                  className="queue-track-main"
+                  onClick={() => selectQueueTrack(itemIndex)}
+                  aria-label={`Seleccionar ${queueTrack.title} de ${queueTrack.artist}`}
+                >
+                  <img
+                    src={queueTrack.image}
+                    alt={`Portada de ${queueTrack.title}`}
+                    loading="lazy"
+                  />
+                  <span className="queue-track-copy">
+                    <MarqueeText as="strong" enabled={false}>
+                      {queueTrack.title}
+                    </MarqueeText>
+                    <MarqueeText as="small" enabled={false}>
+                      {queueTrack.artist}
+                    </MarqueeText>
+                  </span>
+                </button>
+                <IconButton
+                  className="queue-play-button"
+                  label={`Reproducir ${queueTrack.title}`}
+                  onClick={() => selectQueueTrack(itemIndex)}
+                >
+                  <Play size={16} fill="currentColor" />
                 </IconButton>
               </div>
             );
