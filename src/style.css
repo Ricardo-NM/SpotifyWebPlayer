@@ -71,6 +71,19 @@ body.is-page-leaving .player-shell { pointer-events: none; animation: page-fade-
 .signature-icon img { width: 100%; height: 100%; }
 .developer-credit.is-signature-intro .signature-char,
 .developer-credit.is-signature-intro .signature-icon { animation: signature-char-drop .3s cubic-bezier(.22, .8, .2, 1) calc(1.32s + (var(--char-index) * .014s)) both; }
+.github-stars-button { position: absolute; top: 6px; right: 24px; z-index: 13; min-height: 36px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: #fff; font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: 0; text-decoration: none; border-radius: 12px; isolation: isolate; overflow: hidden; cursor: pointer; transform-origin: center; transition: transform .2s ease; }
+.github-stars-button:active { transform: scale(.96); }
+.github-stars-button:focus-visible { outline: 2px solid var(--track-accent); outline-offset: 3px; }
+.github-stars-surface { position: absolute; inset: 0; z-index: -1; border: 1px solid rgba(139, 159, 207, .42); border-radius: inherit; background: rgba(7, 10, 24, .54); box-shadow: 0 10px 26px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .08); backdrop-filter: blur(20px) saturate(1.12); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; transform-origin: center; }
+.github-stars-button:hover .github-stars-surface { border-color: rgba(184, 198, 236, .58); background: rgba(255, 255, 255, .09); box-shadow: 0 12px 30px rgba(0, 0, 0, .28), inset 0 1px rgba(255, 255, 255, .11); }
+.github-stars-logo { position: relative; z-index: 1; width: 16px; height: 16px; flex: 0 0 auto; filter: brightness(0) invert(1); transform-origin: center; }
+.github-star-icon { position: relative; z-index: 1; flex: 0 0 auto; color: #ffd43b; stroke: currentColor; fill: transparent; transform-origin: center; transition: fill .2s ease, transform .2s ease; }
+.github-stars-button:hover .github-star-icon { fill: currentColor; transform: scale(1.04); }
+.github-stars-count { position: relative; z-index: 1; min-width: 1ch; color: rgba(255, 255, 255, .94); font-variant-numeric: tabular-nums; transform-origin: left center; }
+.github-stars-button.is-github-stars-intro .github-stars-surface { animation: github-stars-surface-intro .3s cubic-bezier(.22, .8, .2, 1) 2.04s both; }
+.github-stars-button.is-github-stars-intro .github-stars-logo { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) 2.18s both; }
+.github-stars-button.is-github-stars-intro .github-star-icon { animation: intro-scale-in .24s cubic-bezier(.22, .8, .2, 1) 2.32s both; }
+.github-stars-button.is-github-stars-intro .github-stars-count { animation: github-stars-count-intro .26s cubic-bezier(.22, .8, .2, 1) 2.46s both; }
 
 .player-layout { min-height: 100vh; width: min(1320px, 100%); margin: 0 auto; padding: 32px 48px 36px; display: flex; flex-direction: column; justify-content: center; position: relative; opacity: 1; transition: opacity .3s ease; }
 .player-layout.is-queue-open { opacity: 0; pointer-events: none; }
@@ -292,6 +305,14 @@ input[type='range']::-moz-range-thumb { width: 0; height: 0; border: 0; backgrou
   from { opacity: 0; transform: translateY(-10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes github-stars-surface-intro {
+  from { opacity: 0; transform: scale(.62); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes github-stars-count-intro {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 body.queue-open { overflow: hidden; }
 .queue-scrim { position: fixed; inset: 0; z-index: 24; border: 0; padding: 0; background: rgba(3, 2, 6, .46); opacity: 0; pointer-events: none; cursor: default; backdrop-filter: blur(0); transition: opacity .34s ease, backdrop-filter .34s ease; }
 .queue-scrim.is-open { opacity: 1; pointer-events: auto; backdrop-filter: blur(5px); }
@@ -319,9 +340,15 @@ body.queue-open { overflow: hidden; }
   .developer-credit { top: 12px; font-size: 10px; gap: 6px; }
   .signature-icon { width: 12px; height: 12px; }
   .developer-credit img { width: 12px; height: 12px; }
+  .github-stars-button { top: 5px; right: 12px; min-height: 34px; padding: 0 10px; gap: 6px; font-size: 12px; border-radius: 11px; }
+  .github-stars-logo { width: 15px; height: 15px; }
+  .github-star-icon { width: 14px; height: 14px; }
   .favorite-toast { width: min(300px, calc(100vw - 24px)); min-height: 44px; padding: 9px 12px; gap: 9px; border-radius: 14px 14px 0 0; }
   .favorite-toast::before { border-radius: 14px 0 0 0; }
   .favorite-toast strong { font-size: clamp(12px, 3.35vw, 13.5px); }
+}
+@media (max-width: 520px) {
+  .developer-credit { left: 12px; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
